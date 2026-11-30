@@ -141,7 +141,7 @@ Add `labelle-gfx` as a Zig dependency in your `build.zig.zon`:
 
 ```zig
 .labelle_gfx = .{
-    .url = "https://github.com/labelle-toolkit/labelle-gfx/archive/refs/tags/v1.0.1.tar.gz",
+    .url = "https://github.com/labelle-toolkit/labelle-gfx/archive/refs/tags/v3.0.0.tar.gz",
 },
 ```
 
@@ -154,7 +154,7 @@ exe.root_module.addImport("labelle-gfx", gfx_dep.module("labelle-gfx"));
 
 ## Requirements
 
-- Zig 0.15.2+
+- Zig 0.17.1 (Zig 0.16 users: stay on the `zig-0.16` branch / v2.2.1)
 - [labelle-core](https://github.com/labelle-toolkit/labelle-core) (resolved automatically as a dependency)
 
 ## License
