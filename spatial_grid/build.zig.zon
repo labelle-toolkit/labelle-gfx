@@ -2,7 +2,7 @@
     .fingerprint = 0x6d3d57de2f5550f8,
     .name = .spatial_grid,
     .version = "0.1.0",
-    .minimum_zig_version = "0.15.2",
+    .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .zspec = .{
             .url = "https://github.com/apotema/zspec/archive/v0.9.1.tar.gz",

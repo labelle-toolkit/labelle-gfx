@@ -190,7 +190,7 @@ pub fn build(b: *std.Build) void {
         .root_module = b.createModule(.{
             .root_source_file = b.path("tilemap/wasm_check.zig"),
             .target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .emscripten }),
-            .optimize = .Debug,
+            .optimize = .debug,
             // The real web build links libc (emcc); without it std fails
             // earlier on unrelated missing posix symbols and masks #355.
             .link_libc = true,
