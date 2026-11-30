@@ -128,7 +128,7 @@ const ShaderBackend = struct {
     pub fn createShaderMaterial(desc: sm.Descriptor) !sm.Id {
         creates += 1;
         if (desc.textures.len > 0) bound = desc.textures[0].texture;
-        return @enumFromInt(creates);
+        return @fromBackingInt(creates);
     }
     pub fn setShaderParameter(_: sm.Id, _: []const u8, _: []const f32) !void {
         writes += 1;
@@ -161,7 +161,7 @@ test "generic material uses typed registry resolution, executes draw, and reject
         .textures = &.{.{ .name = "s_mask", .texture = texture }},
     });
     try testing.expectEqual(renderer.nativeTextureId(texture).?, ShaderBackend.bound);
-    try testing.expect(@intFromEnum(texture) != @intFromEnum(ShaderBackend.bound));
+    try testing.expect(@backingInt(texture) != @backingInt(ShaderBackend.bound));
     try renderer.setShaderParameter(id, "u_time", &.{1});
     try testing.expectEqual(@as(usize, 1), ShaderBackend.writes);
     try renderer.setShaderTexture(id, "s_mask", texture);

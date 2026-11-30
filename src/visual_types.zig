@@ -15,10 +15,10 @@ pub const Shape = visuals.Shape;
 
 /// Creates visual types parameterized by layer enum.
 pub fn VisualTypes(comptime LayerEnum: type) type {
-    const fields = @typeInfo(LayerEnum).@"enum".fields;
+    const values = @typeInfo(LayerEnum).@"enum".field_values;
 
     comptime {
-        if (fields.len == 0) {
+        if (values.len == 0) {
             @compileError("LayerEnum cannot be empty.");
         }
     }
@@ -26,13 +26,13 @@ pub fn VisualTypes(comptime LayerEnum: type) type {
     return struct {
         pub fn getDefaultLayer() LayerEnum {
             // Return first world-space layer, or first layer
-            for (fields) |field| {
-                const layer: LayerEnum = @enumFromInt(field.value);
+            inline for (values) |value| {
+                const layer: LayerEnum = @fromBackingInt(value);
                 if (layer.config().space == .world) {
                     return layer;
                 }
             }
-            return @enumFromInt(fields[0].value);
+            return @fromBackingInt(values[0]);
         }
 
         pub const SpriteVisual = struct {

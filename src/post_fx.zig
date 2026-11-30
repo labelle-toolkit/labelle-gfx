@@ -39,7 +39,7 @@ pub const RenderTargetId = backend_contract.RenderTargetId;
 /// the `set`/`push` boundary (documented on those methods).
 pub const max_post_passes = 8;
 
-const pass_kind_count = @typeInfo(PostPassKind).@"enum".fields.len;
+const pass_kind_count = @typeInfo(PostPassKind).@"enum".field_names.len;
 
 /// The post-fx ping-pong stack driver, parameterized over the render `BackendImpl`.
 /// Owns the ordered pass stack + the two lazily-created render targets. Lives on
@@ -75,7 +75,7 @@ pub fn PostFxDriver(comptime BackendImpl: type) type {
 
         /// Per-pass-kind warn-once table (mirrors `renderer.zig`'s `layer_warned`
         /// + the material seam's `material_warned`). A skipped pass logs once.
-        warned: [pass_kind_count]bool = [_]bool{false} ** pass_kind_count,
+        warned: [pass_kind_count]bool = @splat(false),
 
         // ── Whole-seam gating ───────────────────────────────────────────────
 
@@ -219,7 +219,7 @@ pub fn PostFxDriver(comptime BackendImpl: type) type {
         }
 
         fn warnPassSkipped(self: *Self, kind: PostPassKind) void {
-            const idx = @intFromEnum(kind);
+            const idx = @backingInt(kind);
             if (self.warned[idx]) return;
             self.warned[idx] = true;
             std.log.warn(
@@ -231,7 +231,7 @@ pub fn PostFxDriver(comptime BackendImpl: type) type {
         /// Test/introspection helper: has the skip-warning for `kind` fired?
         /// (The bool is the once-guard, so `true` ⇒ warned exactly once.)
         pub fn warnedFor(self: *const Self, kind: PostPassKind) bool {
-            return self.warned[@intFromEnum(kind)];
+            return self.warned[@backingInt(kind)];
         }
     };
 }

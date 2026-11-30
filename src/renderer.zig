@@ -223,7 +223,7 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
         /// resolved to no active camera" warning has already fired for that
         /// layer. Dedupes the fallback warning to ONCE per layer for the
         /// renderer's lifetime (camera-bound layers, labelle-engine#723/#724).
-        layer_warned: [sorted_layers.len]bool = [_]bool{false} ** sorted_layers.len,
+        layer_warned: [sorted_layers.len]bool = @splat(false),
 
         pub fn init(allocator: std.mem.Allocator) Self {
             return .{
@@ -370,7 +370,7 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
             // Boundary cast: `game.drawMesh` hands us a bare `u32` — the value
             // `loadTextureFromMemory` returned. Typing that seam is phase 4 of
             // #328; until then the retag is explicit here.
-            const id: types_mod.TextureId = @enumFromInt(texture_id);
+            const id: types_mod.TextureId = @fromBackingInt(texture_id);
             self.inner.drawMesh(id, positions, uvs, colors, indices, blend);
         }
 

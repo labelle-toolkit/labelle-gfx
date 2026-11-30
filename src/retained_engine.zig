@@ -26,7 +26,7 @@ const DEFAULT_CELL_SIZE: f32 = 256.0;
 pub fn RetainedEngineWith(comptime BackendImpl: type, comptime LayerEnum: type) type {
     const B = backend_mod.Backend(BackendImpl);
     const VTypes = visual_types_mod.VisualTypes(LayerEnum);
-    const layer_fields = @typeInfo(LayerEnum).@"enum".fields;
+    const layer_values = @typeInfo(LayerEnum).@"enum".field_values;
 
     return struct {
         const Self = @This();
@@ -680,10 +680,10 @@ pub fn RetainedEngineWith(comptime BackendImpl: type, comptime LayerEnum: type) 
         fn mintTextureKey(self: *Self) TextureId {
             const key = self.next_texture_key;
             self.next_texture_key = if (key == std.math.maxInt(u32)) TEXTURE_KEY_BASE else key + 1;
-            // The ONE place gfx mints an id. Explicit `@enumFromInt` because
+            // The ONE place gfx mints an id. Explicit `@fromBackingInt` because
             // core deliberately ships no `from(u32)` — this cast is meant to
             // be greppable, and this is the only place it should appear.
-            return @enumFromInt(key);
+            return @fromBackingInt(key);
         }
 
         /// Record a freshly uploaded backend texture under a newly minted
@@ -891,7 +891,7 @@ pub fn RetainedEngineWith(comptime BackendImpl: type, comptime LayerEnum: type) 
             // slot handle across this seam, so the retag is explicit here.
             // It is a caller-OWNED key in the sub-base half, never a backend
             // id — the assert above is what enforces that.
-            const id: TextureId = @enumFromInt(handle);
+            const id: TextureId = @fromBackingInt(handle);
             // engine#821 probe: a repeated register on a live key is the
             // catalog-slot recycle in action — whoever still references the
             // old key now samples this NEW texture. Benign once the atlas
@@ -947,11 +947,11 @@ pub fn RetainedEngineWith(comptime BackendImpl: type, comptime LayerEnum: type) 
             // picks — so this has to accept both spellings for the duration.
             //
             // Without the comptime branch the migration deadlocks: a backend
-            // that types its field breaks `@enumFromInt` here, but gfx cannot
+            // that types its field breaks `@fromBackingInt` here, but gfx cannot
             // drop the cast until every backend has moved. The branch is free
             // at runtime and deletable once the last backend lands.
             const raw = info.backend_texture.id;
-            return if (comptime @typeInfo(@TypeOf(raw)) == .@"enum") raw else @enumFromInt(raw);
+            return if (comptime @typeInfo(@TypeOf(raw)) == .@"enum") raw else @fromBackingInt(@intCast(raw));
         }
 
         /// Null when `id` is unregistered OR invalidated (`invalidateTexture`)
@@ -1074,7 +1074,7 @@ pub fn RetainedEngineWith(comptime BackendImpl: type, comptime LayerEnum: type) 
             // Engine-facing seam: `game.drawScreenTexture` passes the bare
             // `u32` it got back from `loadTextureFromMemory`. Typing these
             // seams is phase 4 of #328; the retag is explicit until then.
-            const id: TextureId = @enumFromInt(texture_id);
+            const id: TextureId = @fromBackingInt(texture_id);
             const info = self.liveTexture(id) orelse return;
             B.drawTexturePro(
                 info.backend_texture,
@@ -1323,9 +1323,9 @@ pub fn RetainedEngineWith(comptime BackendImpl: type, comptime LayerEnum: type) 
             }
 
             const sorted = comptime blk: {
-                var layers: [layer_fields.len]LayerEnum = undefined;
-                for (layer_fields, 0..) |field, i| {
-                    layers[i] = @enumFromInt(field.value);
+                var layers: [layer_values.len]LayerEnum = undefined;
+                for (layer_values, 0..) |value, i| {
+                    layers[i] = @fromBackingInt(value);
                 }
                 for (1..layers.len) |i| {
                     const key = layers[i];
@@ -1424,7 +1424,7 @@ pub fn RetainedEngineWith(comptime BackendImpl: type, comptime LayerEnum: type) 
                     if (a.key != b.key) return a.key < b.key;
                     // An entity may have both visuals. Keep its shape above
                     // its sprite when both have exactly the same depth.
-                    return @intFromEnum(a.kind) < @intFromEnum(b.kind);
+                    return @backingInt(a.kind) < @backingInt(b.kind);
                 }
             }.lessThan);
             for (self.sort_scratch.items) |sorted| switch (sorted.kind) {

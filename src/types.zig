@@ -16,11 +16,11 @@ pub const EntityId = enum(u32) {
     _,
 
     pub fn from(id: u32) EntityId {
-        return @enumFromInt(id);
+        return @fromBackingInt(id);
     }
 
     pub fn toInt(self: EntityId) u32 {
-        return @intFromEnum(self);
+        return @backingInt(self);
     }
 };
 
@@ -36,7 +36,7 @@ pub const EntityId = enum(u32) {
 ///
 /// Note there is deliberately no `from(u32)` on core's type: minting one out
 /// of an arbitrary integer is the hole the type exists to close. The
-/// registry writes `@enumFromInt` explicitly at the one place it allocates;
+/// registry writes `@fromBackingInt` explicitly at the one place it allocates;
 /// everyone else resolves through `getTextureInfo` / `nativeTextureId`.
 pub const TextureId = core.TextureId;
 
@@ -51,11 +51,11 @@ pub const FontId = enum(u32) {
     _,
 
     pub fn from(id: u32) FontId {
-        return @enumFromInt(id);
+        return @fromBackingInt(id);
     }
 
     pub fn toInt(self: FontId) u32 {
-        return @intFromEnum(self);
+        return @backingInt(self);
     }
 };
 

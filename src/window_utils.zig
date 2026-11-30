@@ -7,7 +7,7 @@ const builtin = @import("builtin");
 /// emscripten/freestanding builds have none (`std.Io.Threaded` would drag in
 /// process/thread machinery that does not compile there — the same gate
 /// `tilemap/src/tile_map.zig` uses for `readFileOwned`).
-const has_filesystem = switch (builtin.os.tag) {
+const has_filesystem = switch (builtin.target.os.tag) {
     .emscripten, .freestanding => false,
     else => true,
 };
