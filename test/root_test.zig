@@ -35,13 +35,13 @@ test "retained layer interleaves fridge glass and citizens by depth with and wit
     defer MockBackend.deinitMock();
     var engine = Engine.init(testing.allocator, .{});
     defer engine.deinit();
-    const rgba = [_]u8{255} ** 4;
+    const rgba: [4]u8 = @splat(255);
     const texture = try engine.createTextureFromPixels(1, 1, &rgba);
     // IDs deliberately conflict with depth; include a sprite and shape on
     // the same entity to check the deterministic kind tie-break as well.
-    engine.createSprite(EntityId.from(30), .{ .texture = @enumFromInt(texture), .z_index = 5 }, .{ .x = 10, .y = 10 });
+    engine.createSprite(EntityId.from(30), .{ .texture = @fromBackingInt(texture), .z_index = 5 }, .{ .x = 10, .y = 10 });
     engine.createShape(EntityId.from(20), .{ .shape = .{ .rectangle = .{ .width = 10, .height = 10 } }, .z_index = 4 }, .{ .x = 10, .y = 10 });
-    engine.createSprite(EntityId.from(40), .{ .texture = @enumFromInt(texture), .z_index = 3 }, .{ .x = 10, .y = 10 });
+    engine.createSprite(EntityId.from(40), .{ .texture = @fromBackingInt(texture), .z_index = 3 }, .{ .x = 10, .y = 10 });
     engine.createShape(EntityId.from(30), .{ .shape = .{ .rectangle = .{ .width = 10, .height = 10 } }, .z_index = 5 }, .{ .x = 10, .y = 10 });
     for ([_]bool{ false, true }) |culled| {
         if (culled) engine.setCullViewport(.{ .x = 0, .y = 0, .w = 100, .h = 100 });
@@ -248,7 +248,7 @@ test "RetainedEngine: invalidateTexture keeps the key but resolves it to nothing
 
     // Idempotent, and an unknown id is a no-op too.
     engine.invalidateTexture(id);
-    engine.invalidateTexture(@enumFromInt(123_456));
+    engine.invalidateTexture(@fromBackingInt(123_456));
 
     // A sprite bound to the invalidated key draws nothing (the minted-key
     // draw-nothing branch, gfx#324) rather than fabricating a texture.
@@ -324,7 +324,7 @@ test "RetainedEngine: the lifecycle seams ignore catalog (sub-base) keys — the
     // A catalog slot handle, registered the way the assembler-emitted
     // ImageBackendAdapter does it. The adapter's slot table owns the upload.
     const slot: u32 = 7;
-    const slot_id: gfx.TextureId = @enumFromInt(slot);
+    const slot_id: gfx.TextureId = @fromBackingInt(slot);
     const slot_tex = try MockBackend.loadTexture("slot.png");
     engine.registerCatalogTexture(slot, slot_tex);
 
@@ -384,7 +384,7 @@ test "RetainedEngine: createTextureFromPixels registers a drawable screen textur
     defer engine.deinit();
 
     // Upload a 2x2 RGBA atlas and register it — the `try put` success path.
-    const rgba = [_]u8{0xFF} ** (2 * 2 * 4);
+    const rgba: [2 * 2 * 4]u8 = @splat(0xFF);
     const id = try engine.createTextureFromPixels(2, 2, &rgba);
 
     // A screen texture draw resolves the handle and reaches drawTexturePro
@@ -438,7 +438,7 @@ test "RetainedEngine: drawMesh resolves TextureId and reaches the backend with t
     try testing.expectEqual(MockBackend.BlendMode.additive, mesh_calls[0].blend);
 
     // An unknown TextureId is a no-op — no extra mesh submission.
-    engine.drawMesh(@as(gfx.TextureId, @enumFromInt(9999)), &positions, &uvs, &colors, &indices, .normal);
+    engine.drawMesh(@as(gfx.TextureId, @fromBackingInt(9999)), &positions, &uvs, &colors, &indices, .normal);
     try testing.expectEqual(@as(usize, 1), MockBackend.getMeshCallCount());
 }
 
@@ -4158,7 +4158,7 @@ test "culling: registering a catalog texture reindexes its sprites" {
     defer engine.deinit();
 
     const handle: u32 = 4242;
-    const tex_id = @as(gfx.TextureId, @enumFromInt(handle));
+    const tex_id = @as(gfx.TextureId, @fromBackingInt(handle));
 
     // Sprite at (500,500) with no source_rect: its cull box derives
     // from the texture dimensions. The texture is not registered yet,
@@ -4201,7 +4201,7 @@ test "culling: loadTexture reindexes sprites sized from texture dimensions" {
     // (engine#813), so the first load on a fresh engine returns
     // exactly `TEXTURE_KEY_BASE` — which is what lets this test
     // reference the texture *before* it is loaded.
-    const tex_id = @as(gfx.TextureId, @enumFromInt(CullEngine.TEXTURE_KEY_BASE));
+    const tex_id = @as(gfx.TextureId, @fromBackingInt(CullEngine.TEXTURE_KEY_BASE));
     engine.createSprite(
         EntityId.from(1),
         .{ .sprite_name = "s", .texture = tex_id, .layer = .world },
@@ -4255,7 +4255,7 @@ test "textures: a catalog handle and a minted key never collide (engine#813)" {
     // Each key still resolves to its OWN texture. The dimensions are the
     // discriminator: pre-fix the catalog handle resolved to the 256x256
     // standalone upload instead of its own 600x600 atlas.
-    const catalog_info = engine.getTextureInfo(@as(gfx.TextureId, @enumFromInt(catalog_handle))).?;
+    const catalog_info = engine.getTextureInfo(@as(gfx.TextureId, @fromBackingInt(catalog_handle))).?;
     try testing.expectEqual(@as(f32, 600), catalog_info.width);
     try testing.expectEqual(@as(f32, 600), catalog_info.height);
 
@@ -4275,10 +4275,10 @@ test "nativeTextureId: accepts a backend that has already typed Texture.id (#328
         };
     };
     const info: struct { backend_texture: TypedBackend.Texture } =
-        .{ .backend_texture = .{ .id = @enumFromInt(7), .width = 1, .height = 1 } };
+        .{ .backend_texture = .{ .id = @fromBackingInt(7), .width = 1, .height = 1 } };
 
     const raw = info.backend_texture.id;
-    const resolved = if (comptime @typeInfo(@TypeOf(raw)) == .@"enum") raw else @as(gfx.BackendTextureId, @enumFromInt(raw));
+    const resolved = if (comptime @typeInfo(@TypeOf(raw)) == .@"enum") raw else @as(gfx.BackendTextureId, @fromBackingInt(@intCast(raw)));
 
     try testing.expectEqual(@as(u32, 7), resolved.toInt());
     try testing.expect(@TypeOf(resolved) == gfx.BackendTextureId);
@@ -4309,7 +4309,7 @@ test "nativeTextureId: resolves an engine handle to the backend's own id (#328)"
     try testing.expect(@TypeOf(handle) != @TypeOf(backend_id));
 
     // Unregistered resolves to null rather than a fabricated value.
-    try testing.expect(engine.nativeTextureId(@enumFromInt(12345)) == null);
+    try testing.expect(engine.nativeTextureId(@fromBackingInt(12345)) == null);
 }
 
 test "nativeTextureId: reachable through GfxRenderer, the wrapper the engine holds" {
@@ -4345,16 +4345,16 @@ test "textures: createTextureFromPixels mints a key too (engine#813 gap)" {
     const catalog_handle: u32 = 1;
     engine.registerCatalogTexture(catalog_handle, .{ .id = catalog_handle, .width = 600, .height = 600 });
 
-    var pixels = [_]u8{0} ** (2 * 2 * 4);
+    var pixels: [2 * 2 * 4]u8 = @splat(0);
     const font_atlas = try engine.createTextureFromPixels(2, 2, &pixels);
 
     try testing.expect(font_atlas >= Engine.TEXTURE_KEY_BASE);
     try testing.expect(font_atlas != catalog_handle);
 
     // Both still resolve to their own texture — dimensions are the tell.
-    const catalog_info = engine.getTextureInfo(@as(gfx.TextureId, @enumFromInt(catalog_handle))).?;
+    const catalog_info = engine.getTextureInfo(@as(gfx.TextureId, @fromBackingInt(catalog_handle))).?;
     try testing.expectEqual(@as(f32, 600), catalog_info.width);
-    const font_info = engine.getTextureInfo(@as(gfx.TextureId, @enumFromInt(font_atlas))).?;
+    const font_info = engine.getTextureInfo(@as(gfx.TextureId, @fromBackingInt(font_atlas))).?;
     try testing.expectEqual(@as(f32, 2), font_info.width);
 }
 
@@ -4419,7 +4419,7 @@ test "draw: an unregistered minted key draws nothing rather than garbage (gfx#32
     // backend ever issued.
     engine.createSprite(
         EntityId.from(1),
-        .{ .sprite_name = "gone", .texture = @as(gfx.TextureId, @enumFromInt(Engine.TEXTURE_KEY_BASE)), .layer = .world },
+        .{ .sprite_name = "gone", .texture = @as(gfx.TextureId, @fromBackingInt(Engine.TEXTURE_KEY_BASE)), .layer = .world },
         .{ .x = 100, .y = 100 },
     );
     engine.render();
@@ -4442,7 +4442,7 @@ test "draw: the degraded fallback still covers the sub-base cases it exists for"
     // texture-less sprite (`texture` left at `.invalid`).
     engine.createSprite(
         EntityId.from(1),
-        .{ .sprite_name = "pending", .texture = @as(gfx.TextureId, @enumFromInt(7)), .layer = .world },
+        .{ .sprite_name = "pending", .texture = @as(gfx.TextureId, @fromBackingInt(7)), .layer = .world },
         .{ .x = 100, .y = 100 },
     );
     engine.createSprite(
@@ -4470,7 +4470,7 @@ test "textures: unloading a minted texture leaves the catalog half untouched" {
     engine.unloadTexture(loaded);
 
     try testing.expect(engine.getTextureInfo(loaded) == null);
-    try testing.expect(engine.getTextureInfo(@as(gfx.TextureId, @enumFromInt(1))) != null);
+    try testing.expect(engine.getTextureInfo(@as(gfx.TextureId, @fromBackingInt(1))) != null);
 }
 
 test "culling: non-centred sprite pivot is not prematurely culled" {
@@ -5506,7 +5506,7 @@ test "gizmoTextExtent: over-estimates width so the cull never discards a visible
 
     // Clamped at the truncation limit — a longer string is drawn truncated, so
     // its box must not keep growing past what is actually submitted.
-    const clamped = renderer_mod.gizmoTextExtent(&([_]u8{'x'} ** (renderer_mod.gizmo_text_max_len + 500)), 10);
+    const clamped = renderer_mod.gizmoTextExtent(&@as([renderer_mod.gizmo_text_max_len + 500]u8, @splat('x')), 10);
     const max_len_f: f32 = @floatFromInt(renderer_mod.gizmo_text_max_len);
     try testing.expectEqual(max_len_f * 10, clamped.w);
 }

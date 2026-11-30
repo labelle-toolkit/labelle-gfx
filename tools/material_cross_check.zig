@@ -503,11 +503,11 @@ test "TGA and BMP decoders normalize to the same top-down RGB" {
 test "decoders reject unsupported encodings" {
     // RLE TGA (type 10) and compressed BMP (BI_RLE8) must be refused, not
     // silently mis-decoded.
-    var tga = [_]u8{0} ** 32;
+    var tga: [32]u8 = @splat(0);
     tga[2] = 10;
     try testing.expectError(error.UnsupportedFormat, decodeTga(testing.allocator, &tga));
 
-    var bmp = [_]u8{0} ** 64;
+    var bmp: [64]u8 = @splat(0);
     bmp[0] = 'B';
     bmp[1] = 'M';
     std.mem.writeInt(u32, bmp[14..18], 40, .little);
@@ -522,14 +522,14 @@ test "decoders reject hostile headers (dimension caps, offset bounds, minInt hei
     // Header-declared dimensions past MAX_DIM, an out-of-file data offset, and
     // the minInt(i32) BMP height must all fail cleanly as CorruptFile — never
     // wrap the size arithmetic into a small allocation / OOB access.
-    var tga = [_]u8{0} ** 32;
+    var tga: [32]u8 = @splat(0);
     tga[2] = 2;
     std.mem.writeInt(u16, tga[12..14], 0xFFFF, .little); // 65535 > MAX_DIM
     std.mem.writeInt(u16, tga[14..16], 0xFFFF, .little);
     tga[16] = 32;
     try testing.expectError(error.CorruptFile, decodeTga(testing.allocator, &tga));
 
-    var bmp = [_]u8{0} ** 64;
+    var bmp: [64]u8 = @splat(0);
     bmp[0] = 'B';
     bmp[1] = 'M';
     std.mem.writeInt(u32, bmp[14..18], 40, .little);

@@ -97,7 +97,7 @@ pub fn DrawHelpers(comptime Self: type) type {
             // tests against a released gfx.
             const IdType = @FieldType(B.Texture, "id");
             const fabricated_id = if (comptime @typeInfo(IdType) == .@"enum")
-                @as(IdType, @enumFromInt(tex_id.toInt()))
+                @as(IdType, @fromBackingInt(@intCast(tex_id.toInt())))
             else
                 tex_id.toInt();
             const backend_tex: B.Texture = if (tex_info) |t| t.backend_texture else .{
@@ -182,7 +182,7 @@ pub fn DrawHelpers(comptime Self: type) type {
         /// the table is a per-backend static — a dropped effect logs exactly
         /// once, no per-frame spam. Degradation leaves the game playable (the
         /// sprite still draws), so this is a polish note, not an error.
-        var material_warned = [_]bool{false} ** @typeInfo(MaterialEffect).@"enum".fields.len;
+        var material_warned: [@typeInfo(MaterialEffect).@"enum".field_names.len]bool = @splat(false);
 
         fn warnOnce(slot: usize, comptime fmt: []const u8, args: anytype) void {
             if (material_warned[slot]) return;
@@ -192,7 +192,7 @@ pub fn DrawHelpers(comptime Self: type) type {
 
         fn warnMaterialDegraded(effect: MaterialEffect) void {
             warnOnce(
-                @intFromEnum(effect),
+                @backingInt(effect),
                 "labelle-gfx: material effect '{s}' not supported by this backend — drawing the sprite without it (labelle-gfx#305). This is a graceful degradation, not an error.",
                 .{@tagName(effect)},
             );

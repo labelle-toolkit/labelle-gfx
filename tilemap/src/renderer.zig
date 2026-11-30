@@ -332,7 +332,7 @@ pub fn TileMapRendererWith(comptime BackendType: type) type {
                 const full_path = try std.fs.path.join(allocator, &.{ map.base_path, tileset.image_source });
                 defer allocator.free(full_path);
 
-                const path_z = try allocator.dupeZ(u8, full_path);
+                const path_z = try allocator.dupeSentinel(u8, full_path, 0);
                 defer allocator.free(path_z);
 
                 // A missing/undecodable image degrades to "this tileset
@@ -388,7 +388,7 @@ pub fn TileMapRendererWith(comptime BackendType: type) type {
                 const full_path = try std.fs.path.join(self.allocator, &.{ self.base_path, image.source });
                 defer self.allocator.free(full_path);
 
-                const path_z = try self.allocator.dupeZ(u8, full_path);
+                const path_z = try self.allocator.dupeSentinel(u8, full_path, 0);
                 defer self.allocator.free(path_z);
 
                 const texture = BackendType.loadTexture(path_z) catch continue;

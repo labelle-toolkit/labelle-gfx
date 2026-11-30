@@ -1,17 +1,15 @@
 .{
     .fingerprint = 0x348f3b533c42ca9c,
     .name = .labelle_gfx,
-    .version = "2.2.1",
-    .minimum_zig_version = "0.16.0",
+    .version = "3.0.0",
+    .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .labelle_core = .{
-            // Pinned to the HEAD of labelle-core#79 (feat/game-shader-materials),
-            // which introduces `src/shader_material.zig` and MATERIAL_CONTRACT_VERSION 2.
-            // MERGE ORDER: core#79 must merge and release FIRST; this pin is then
-            // used meanwhile so CI resolves a real, immutable archive (a `.path`
-            // override never resolves on a runner).
-            .url = "https://github.com/labelle-toolkit/labelle-core/archive/refs/tags/v2.0.0.tar.gz",
-            .hash = "labelle_core-2.0.0-OauRcPGlBwCXfrDJneAcTZoHhXiFnsO3pCCBA3L0_Nup",
+            // labelle-core v3.0.0: the first release built for Zig 0.17.1.
+            // Pinned by release tarball so CI resolves a real, immutable
+            // archive (a `.path` override never resolves on a runner).
+            .url = "https://github.com/labelle-toolkit/labelle-core/archive/refs/tags/v3.0.0.tar.gz",
+            .hash = "labelle_core-3.0.0-OauRcEe0BwC1BFH2V78iHixmFD8WIoyqWA_-DlkjsXIO",
         },
         .spatial_grid = .{
             .path = "spatial_grid",
@@ -23,8 +21,8 @@
             .path = "camera",
         },
         .zspec = .{
-            .url = "https://github.com/apotema/zspec/archive/v0.9.1.tar.gz",
-            .hash = "zspec-0.9.1-jaKLbbX4AwBKANdetxzzWc3UTO0UY0lcJJzTagQHlt5K",
+            .url = "https://github.com/apotema/zspec/archive/v0.10.0.tar.gz",
+            .hash = "zspec-0.10.0-jaKLbbQlBABK3_qQJn5tDMF0wbJmepYdXFQug35tOur4",
         },
     },
     .paths = .{

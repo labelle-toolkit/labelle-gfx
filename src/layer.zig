@@ -95,17 +95,17 @@ pub const DefaultLayers = enum {
 
 /// Get the number of layers in a layer enum
 pub fn layerCount(comptime LayerEnum: type) comptime_int {
-    return @typeInfo(LayerEnum).@"enum".fields.len;
+    return @typeInfo(LayerEnum).@"enum".field_names.len;
 }
 
 /// Get layers sorted by render order (lower order = rendered first).
 /// Must be called at comptime.
 pub fn getSortedLayers(comptime LayerEnum: type) [layerCount(LayerEnum)]LayerEnum {
     comptime {
-        const fields = @typeInfo(LayerEnum).@"enum".fields;
-        var layers: [fields.len]LayerEnum = undefined;
-        for (fields, 0..) |field, i| {
-            layers[i] = @enumFromInt(field.value);
+        const values = @typeInfo(LayerEnum).@"enum".field_values;
+        var layers: [values.len]LayerEnum = undefined;
+        for (values, 0..) |value, i| {
+            layers[i] = @fromBackingInt(value);
         }
         // Insertion sort by order
         for (1..layers.len) |i| {

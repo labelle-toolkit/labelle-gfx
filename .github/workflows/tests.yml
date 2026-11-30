@@ -20,7 +20,7 @@ jobs:
       - name: Setup Zig
         uses: mlugg/setup-zig@v2
         with:
-          version: '0.16.0'
+          version: '0.17.1'
 
       # labelle-gfx is backend-agnostic and the suite runs on MockBackend, but
       # the build graph still pulls in the raylib/sokol native libs — same deps
@@ -60,7 +60,7 @@ jobs:
       - name: Setup Zig
         uses: mlugg/setup-zig@v2
         with:
-          version: '0.16.0'
+          version: '0.17.1'
 
       - name: Cross-backend material golden diff
         run: zig build material-cross-check
@@ -82,7 +82,7 @@ jobs:
       - name: Setup Zig
         uses: mlugg/setup-zig@v2
         with:
-          version: '0.16.0'
+          version: '0.17.1'
 
       - name: Analyse tilemap loader for wasm32-emscripten
         run: zig build wasm-check --summary all
