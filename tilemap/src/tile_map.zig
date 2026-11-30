@@ -1116,10 +1116,13 @@ const max_document_bytes = 64 << 20;
 /// analysis, and its child-process wait does not type-check against
 /// emscripten's signal-enum shape (`std/Io/Threaded.zig:15315`,
 /// `std/os/emscripten.zig:215`). Fixed upstream by Zig PR #31850
-/// (0.17.0-dev). TODO(labelle-gfx#357): once labelle-toolkit moves off
-/// 0.16.x, revisit — emscripten with `-lc` does have MEMFS (v1.30.x could
-/// `load` a `.tmx` by path there), so the gate should be dropped or
-/// replaced by an `io: std.Io` supplied through `LoadOptions`. See also
+/// (0.17.0-dev). TODO(labelle-gfx#357): emscripten with `-lc` does have
+/// MEMFS (v1.30.x could `load` a `.tmx` by path there), so the gate should
+/// be dropped or replaced by an `io: std.Io` supplied through
+/// `LoadOptions`. Checked on Zig 0.17.1: with `.emscripten` removed from
+/// the switch below `zig build wasm-check` passes, so the compile barrier
+/// is gone; the gate stays only until a MEMFS read is verified at runtime
+/// in a real emcc-linked build (wasm-check is analysis only). See also
 /// labelle-assembler's `preview/wasm_workaround.zig` for the same bug hit
 /// through the default panic handler.
 const has_filesystem = switch (builtin.target.os.tag) {
