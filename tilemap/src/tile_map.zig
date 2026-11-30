@@ -1122,7 +1122,7 @@ const max_document_bytes = 64 << 20;
 /// replaced by an `io: std.Io` supplied through `LoadOptions`. See also
 /// labelle-assembler's `preview/wasm_workaround.zig` for the same bug hit
 /// through the default panic handler.
-const has_filesystem = switch (builtin.os.tag) {
+const has_filesystem = switch (builtin.target.os.tag) {
     .emscripten, .freestanding => false,
     else => true,
 };
@@ -1253,7 +1253,7 @@ test "joinRelative keeps the platform root when rebasing an absolute .tsx dir" {
     // POSIX hosts cannot see a Windows root at all: `isAbsolute` and
     // `componentIterator` both dispatch on the native target, so
     // `C:\tilesets` is an ordinary relative name there.
-    if (builtin.os.tag != .windows) return error.SkipZigTest;
+    if (builtin.target.os.tag != .windows) return error.SkipZigTest;
 
     const alloc = std.testing.allocator;
 

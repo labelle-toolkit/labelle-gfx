@@ -326,7 +326,7 @@ test "isElementNameEnd accepts every XML whitespace, not just SPACE" {
 
 /// Parse `a="<raw>"` and return the decoded value, caller-owned.
 fn attrValueForTest(allocator: std.mem.Allocator, raw: []const u8) ![]const u8 {
-    const content = try std.fmt.allocPrint(allocator, "a=\"{s}\">", .{raw});
+    const content = try allocator.print("a=\"{s}\">", .{raw});
     defer allocator.free(content);
     var pos: usize = 0;
     const parsed = try parseAttributes(allocator, content, &pos);
@@ -506,7 +506,11 @@ test "the numeric scan never crosses into the next reference" {
     // The general bound, on a value that DOES have digits: each start
     // examines only its own digit run, so total scan work is linear in
     // the value length however many starts it holds.
-    const raw = "&#12&#12&#12&#12" ** 100; // 100 starts, 2 digits each
+    // 400 starts, 2 digits each (the 4-start unit repeated 100 times).
+    const unit = "&#12&#12&#12&#12";
+    var raw_buf: [unit.len * 100]u8 = undefined;
+    for (0..100) |i| @memcpy(raw_buf[i * unit.len ..][0..unit.len], unit);
+    const raw: []const u8 = &raw_buf;
     scan_steps = 0;
     const got = try decodeEntities(std.testing.allocator, raw);
     defer std.testing.allocator.free(got);
