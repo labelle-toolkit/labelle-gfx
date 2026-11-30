@@ -109,7 +109,7 @@ pub fn CameraWith(comptime BackendImpl: type, comptime y_axis: YAxis) type {
         /// active camera whose tag matches. Stored INLINE (fixed buffer, never
         /// a heap slice) so a camera stays trivially copyable. Empty
         /// (`tag_len == 0`) means untagged.
-        tag_buf: [16:0]u8 = [_:0]u8{0} ** 16,
+        tag_buf: [16:0]u8 = @splat(0),
         tag_len: u8 = 0,
 
         /// Per-camera opt-in for midgame resolution changes (labelle-gfx#249).
@@ -446,7 +446,7 @@ pub fn CameraManagerWith(comptime BackendImpl: type, comptime y_axis: YAxis) typ
     return struct {
         const Self = @This();
 
-        cameras: [MAX_CAMERAS]CameraT = [_]CameraT{CameraT.init()} ** MAX_CAMERAS,
+        cameras: [MAX_CAMERAS]CameraT = @splat(CameraT.init()),
         active_mask: u4 = 0b0001,
         primary_index: u2 = 0,
         /// Camera that high-level operations (setters, follow, pan,
