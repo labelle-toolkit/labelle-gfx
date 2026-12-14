@@ -3,12 +3,15 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
-/// Whether this target has a filesystem to write a capture to. The
-/// emscripten/freestanding builds have none (`std.Io.Threaded` would drag in
-/// process/thread machinery that does not compile there — the same gate
-/// `tilemap/src/tile_map.zig` uses for `readFileOwned`).
+/// Whether this target has a filesystem to write a capture to. Only a
+/// freestanding build has none. On wasm32-emscripten the write lands in
+/// emscripten's in-memory filesystem (MEMFS): it is not persisted and not
+/// visible to the user by itself, but the page can read it back through
+/// `FS.readFile` (e.g. to offer a download). `std.Io.Threaded` compiles there
+/// on Zig 0.17.1; `zig build wasm-check` analyses `writeBmp` for that target
+/// (labelle-gfx#372).
 const has_filesystem = switch (builtin.target.os.tag) {
-    .emscripten, .freestanding => false,
+    .freestanding => false,
     else => true,
 };
 
@@ -23,7 +26,8 @@ pub const Screenshot = struct {
     /// resolve against the process cwd). Stands up its own `std.Io.Threaded`
     /// for the one write, so a caller with no `Io` in scope — the backend
     /// screenshot callbacks, a script — can use it as documented. Fails
-    /// with `FilesystemUnavailable` where there is no filesystem.
+    /// with `FilesystemUnavailable` on a freestanding target; on a web build
+    /// the file is written to MEMFS (see `has_filesystem`).
     ///
     /// Until labelle-gfx#358 this called `std.fs.cwd()`, which Zig 0.16
     /// removed; nothing in this repo referenced the function, so lazy
