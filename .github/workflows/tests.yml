@@ -86,3 +86,66 @@ jobs:
 
       - name: Analyse tilemap loader for wasm32-emscripten
         run: zig build wasm-check --summary all
+
+  # wasm32-emscripten MEMFS RUNTIME check of the tilemap loader
+  # (labelle-gfx#357). `wasm-check` above only proves the loader analyses;
+  # this links tilemap/memfs_check.zig with a real emcc, bundles a `.tmx` +
+  # external `.tsx` with `--preload-file`, runs it under node and asserts the
+  # sentinel line — i.e. a path-based `TileMap.load` really reads MEMFS. It
+  # is the runtime proof behind dropping `.emscripten` from the loader's
+  # `has_filesystem` gate. emsdk is installed the way labelle-web's CI does
+  # it, pinned to the release labelle-bgfx's wasm build resolves (4.0.9).
+  memfs-check:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EMSDK_VERSION: 4.0.9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: '0.17.1'
+
+      - name: Cache emsdk
+        uses: actions/cache@v4
+        with:
+          path: ~/emsdk
+          key: emsdk-${{ runner.os }}-${{ env.EMSDK_VERSION }}
+
+      - name: Install emsdk
+        run: |
+          set -euo pipefail
+          if [ ! -x ~/emsdk/emsdk ]; then
+            git clone --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk ~/emsdk
+          fi
+          ~/emsdk/emsdk install "$EMSDK_VERSION"
+          ~/emsdk/emsdk activate "$EMSDK_VERSION"
+
+      # Builds, links and runs the probe; the step itself fails unless node
+      # prints exactly the sentinel and exits 0.
+      - name: Link with emcc and read a .tmx/.tsx from MEMFS under node
+        run: |
+          set -euo pipefail
+          source ~/emsdk/emsdk_env.sh
+          emcc --version | head -1
+          zig build memfs-check --summary all
+
+      # Re-run the installed artifact so its output is in the log, and assert
+      # the sentinel independently of the build step's own check.
+      - name: Assert the MEMFS sentinel
+        run: |
+          set -euo pipefail
+          out=$(node zig-out/memfs-check/memfs_check.js)
+          echo "$out"
+          grep -qx 'MEMFS_CHECK_OK tmx+tsx loaded from MEMFS' <<<"$out" \
+            || { echo "FAIL: MEMFS sentinel missing"; exit 1; }

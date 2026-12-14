@@ -11,8 +11,9 @@
 //! the `.tsx` root element is the same `<tileset>` shape the inline path
 //! parses, so resolution is file lookup plus a second run of the same
 //! element parser. Bytes come from `LoadOptions.tsx_resolver` first and
-//! from `base_path/source` on disk otherwise — except on targets without a
-//! filesystem (wasm32-emscripten / freestanding), where every disk read
+//! from `base_path/source` on disk otherwise (on wasm32-emscripten "disk"
+//! is MEMFS, i.e. whatever the build bundled with `--preload-file`) —
+//! except on freestanding, which has no filesystem: there every disk read
 //! fails with `error.FilesystemUnavailable` and a resolver is the only
 //! way to satisfy the reference (see `has_filesystem`).
 
@@ -1108,25 +1109,23 @@ pub const TileMap = struct {
 const max_document_bytes = 64 << 20;
 
 /// Whether this target has a filesystem the loader can read documents
-/// from. `false` on wasm32-emscripten and freestanding; wasm32-wasi keeps
-/// its preopen-directory filesystem and is NOT gated.
+/// from. `false` only on freestanding. wasm32-wasi reads its preopen
+/// directories, and wasm32-emscripten (linked with `-lc`) reads
+/// emscripten's in-memory MEMFS, so a web build that bundles its assets
+/// with `--preload-file` can `load` a `.tmx` (and its `.tsx`) by path,
+/// as it could on v1.30.x.
 ///
-/// This is also a compile barrier for a Zig 0.16.0 std bug (labelle-gfx#355):
-/// merely referencing `std.Io.Threaded` pulls its whole vtable into
-/// analysis, and its child-process wait does not type-check against
-/// emscripten's signal-enum shape (`std/Io/Threaded.zig:15315`,
-/// `std/os/emscripten.zig:215`). Fixed upstream by Zig PR #31850
-/// (0.17.0-dev). TODO(labelle-gfx#357): emscripten with `-lc` does have
-/// MEMFS (v1.30.x could `load` a `.tmx` by path there), so the gate should
-/// be dropped or replaced by an `io: std.Io` supplied through
-/// `LoadOptions`. Checked on Zig 0.17.1: with `.emscripten` removed from
-/// the switch below `zig build wasm-check` passes, so the compile barrier
-/// is gone; the gate stays only until a MEMFS read is verified at runtime
-/// in a real emcc-linked build (wasm-check is analysis only). See also
-/// labelle-assembler's `preview/wasm_workaround.zig` for the same bug hit
-/// through the default panic handler.
+/// Emscripten was gated from labelle-gfx#355 to labelle-gfx#357: on Zig
+/// 0.16.0, referencing `std.Io.Threaded` at all did not compile for that
+/// target (its child-process wait did not type-check against emscripten's
+/// signal enum; fixed upstream by Zig PR #31850). On Zig 0.17.1 it
+/// compiles (`zig build wasm-check`), and `zig build memfs-check` links
+/// `memfs_check.zig` with emcc and runs it under node to show a real
+/// MEMFS read works (the `memfs-check` CI job). See also
+/// labelle-assembler's `preview/wasm_workaround.zig` for the panic-handler
+/// side of the same std bug, which a wasm root still needs.
 const has_filesystem = switch (builtin.target.os.tag) {
-    .emscripten, .freestanding => false,
+    .freestanding => false,
     else => true,
 };
 

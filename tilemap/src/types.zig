@@ -29,8 +29,8 @@ pub const ParseError = error{
     ExternalTilesetUnsupported,
     /// The load needed to read a document from disk (`TileMap.load`, or
     /// the `base_path/source` fallback for a `.tsx` reference) on a target
-    /// that has no filesystem — wasm32-emscripten / freestanding. Load
-    /// from memory and supply `.tsx` bytes via `LoadOptions.tsx_resolver`.
+    /// that has no filesystem — freestanding. Load from memory and supply
+    /// `.tsx` bytes via `LoadOptions.tsx_resolver`.
     FilesystemUnavailable,
     /// The map declares `infinite="1"` (chunked layer data).
     InfiniteMapUnsupported,
