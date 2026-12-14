@@ -202,6 +202,65 @@ pub fn build(b: *std.Build) void {
     );
     wasm_check_step.dependOn(&wasm_check_obj.step);
 
+    // wasm32-emscripten MEMFS runtime probe for the tilemap loader
+    // (labelle-gfx#357). `wasm-check` above only proves the loader analyses;
+    // this links tilemap/memfs_check.zig with emcc, bundles the fixtures in
+    // tilemap/test/memfs/ into MEMFS with `--preload-file` (as a web build
+    // ships its assets), runs it under node and expects the sentinel line —
+    // i.e. a path-based `TileMap.load` of a `.tmx` + external `.tsx` really
+    // reads MEMFS. Needs `emcc` and `node` on PATH, so it is NOT part of
+    // `test`; CI's `memfs-check` job runs it. Artifacts are installed to
+    // zig-out/memfs-check/ for a manual `node memfs_check.js` re-run.
+    const memfs_lib = b.addLibrary(.{
+        .name = "tilemap-memfs-check",
+        .linkage = .static,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tilemap/memfs_check.zig"),
+            .target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .emscripten }),
+            .optimize = .ReleaseSafe,
+            .link_libc = true,
+        }),
+    });
+    const memfs_emcc = b.addSystemCommand(&.{ "emcc", "-O1" });
+    memfs_emcc.addArgs(&.{
+        "-sENVIRONMENT=node",
+        // Propagate main's return code to node's exit status.
+        "-sEXIT_RUNTIME=1",
+        "-sALLOW_MEMORY_GROWTH=1",
+        "-sSTACK_SIZE=524288",
+        "-sASSERTIONS=1",
+        "--preload-file",
+    });
+    memfs_emcc.addDirectoryArg2(b.path("tilemap/test/memfs"), .{ .suffix = "@/fixtures" });
+    // A directory arg is cached by its path only, not its contents: list
+    // every fixture so editing one re-runs emcc instead of reusing a stale
+    // .data package. A new fixture must be added to this list too.
+    for ([_][]const u8{ "map.tmx", "tilesets/shared.tsx" }) |fixture| {
+        memfs_emcc.addFileInput(b.path(b.fmt("tilemap/test/memfs/{s}", .{fixture})));
+    }
+    memfs_emcc.addArtifactArg(memfs_lib);
+    memfs_emcc.addArg("-o");
+    // emcc writes memfs_check.{js,wasm,data} next to the .js.
+    const memfs_js = memfs_emcc.addOutputFileArg("memfs_check.js");
+    const memfs_install = b.addInstallDirectory(.{
+        .source_dir = memfs_js.dirname(),
+        .install_dir = .prefix,
+        .install_subdir = "memfs-check",
+    });
+    const memfs_run = b.addSystemCommand(&.{"node"});
+    memfs_run.addFileArg(memfs_js);
+    // Under node, emscripten's preload code reads `memfs_check.data` relative
+    // to the process cwd (not the .js), so run from the directory holding it.
+    memfs_run.setCwd(memfs_js.dirname());
+    // Kept in sync with `sentinel` in tilemap/memfs_check.zig.
+    memfs_run.expectStdOutEqual("MEMFS_CHECK_OK tmx+tsx loaded from MEMFS\n");
+    memfs_run.step.dependOn(&memfs_install.step);
+    const memfs_check_step = b.step(
+        "memfs-check",
+        "Link the tilemap loader with emcc and read a .tmx/.tsx from MEMFS under node (labelle-gfx#357; needs emcc + node)",
+    );
+    memfs_check_step.dependOn(&memfs_run.step);
+
     const run_tests = b.addRunArtifact(tests);
     const run_root_tests = b.addRunArtifact(root_tests);
     const run_tilemap_tests = b.addRunArtifact(tilemap_tests);

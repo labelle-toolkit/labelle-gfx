@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" orientation="orthogonal" width="2" height="2" tilewidth="16" tileheight="16">
+ <tileset firstgid="17" source="tilesets/shared.tsx"/>
+ <layer name="ground" width="2" height="2">
+  <data encoding="csv">17,18,19,20</data>
+ </layer>
+</map>

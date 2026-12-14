@@ -15,8 +15,9 @@
 //!   (engine asset catalog) or filesystem fallback
 //! - External `.tsx` tilesets (Tiled's shared-tileset workflow),
 //!   resolved from the map's directory or from caller-supplied bytes
-//!   (`LoadOptions.tsx_resolver`); on wasm32-emscripten / freestanding
-//!   only the latter — see the limitation below
+//!   (`LoadOptions.tsx_resolver`); on freestanding only the latter —
+//!   see the limitation below. On wasm32-emscripten the directory is
+//!   MEMFS (assets bundled with `--preload-file`)
 //! - Both Tiled tileset layouts: a single sheet sliced by a uniform grid,
 //!   and a "collection of images" (`columns="0"`, one `<image>` per
 //!   `<tile>`, tiles free to differ in size) — inline or external
@@ -33,12 +34,11 @@
 //!   (`error.ExternalTilesetUnsupported` from `loadFromMemory`, which
 //!   has no directory to resolve against — pass a
 //!   `LoadOptions.tsx_resolver`, or use a base-path/filesystem load)
-//! - No filesystem reads on wasm32-emscripten / freestanding
-//!   (`error.FilesystemUnavailable` from `load` and from the on-disk
-//!   `.tsx` fallback — load from memory and pass a `tsx_resolver`).
-//!   Also the compile barrier for a Zig 0.16.0 std bug, see
-//!   `tile_map.zig`'s `has_filesystem` (labelle-gfx#355); restoring
-//!   MEMFS reads on emscripten is tracked in labelle-gfx#357
+//! - No filesystem reads on freestanding (`error.FilesystemUnavailable`
+//!   from `load` and from the on-disk `.tsx` fallback — load from memory
+//!   and pass a `tsx_resolver`). wasm32-emscripten reads MEMFS again
+//!   since labelle-gfx#357 (it was gated by labelle-gfx#355 for a Zig
+//!   0.16.0 std bug); see `tile_map.zig`'s `has_filesystem`
 //! - No infinite maps (`error.InfiniteMapUnsupported`)
 //!
 //! ## Collection-of-images tilesets (labelle-gfx#343)
