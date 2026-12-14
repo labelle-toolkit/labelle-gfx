@@ -232,6 +232,12 @@ pub fn build(b: *std.Build) void {
         "--preload-file",
     });
     memfs_emcc.addDirectoryArg2(b.path("tilemap/test/memfs"), .{ .suffix = "@/fixtures" });
+    // A directory arg is cached by its path only, not its contents: list
+    // every fixture so editing one re-runs emcc instead of reusing a stale
+    // .data package. A new fixture must be added to this list too.
+    for ([_][]const u8{ "map.tmx", "tilesets/shared.tsx" }) |fixture| {
+        memfs_emcc.addFileInput(b.path(b.fmt("tilemap/test/memfs/{s}", .{fixture})));
+    }
     memfs_emcc.addArtifactArg(memfs_lib);
     memfs_emcc.addArg("-o");
     // emcc writes memfs_check.{js,wasm,data} next to the .js.
@@ -243,6 +249,9 @@ pub fn build(b: *std.Build) void {
     });
     const memfs_run = b.addSystemCommand(&.{"node"});
     memfs_run.addFileArg(memfs_js);
+    // Under node, emscripten's preload code reads `memfs_check.data` relative
+    // to the process cwd (not the .js), so run from the directory holding it.
+    memfs_run.setCwd(memfs_js.dirname());
     // Kept in sync with `sentinel` in tilemap/memfs_check.zig.
     memfs_run.expectStdOutEqual("MEMFS_CHECK_OK tmx+tsx loaded from MEMFS\n");
     memfs_run.step.dependOn(&memfs_install.step);

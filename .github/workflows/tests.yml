@@ -145,7 +145,10 @@ jobs:
       - name: Assert the MEMFS sentinel
         run: |
           set -euo pipefail
-          out=$(node zig-out/memfs-check/memfs_check.js)
+          # emscripten's preload code reads memfs_check.data relative to the
+          # cwd, so run from the directory that holds it.
+          cd zig-out/memfs-check
+          out=$(node memfs_check.js)
           echo "$out"
           grep -qx 'MEMFS_CHECK_OK tmx+tsx loaded from MEMFS' <<<"$out" \
             || { echo "FAIL: MEMFS sentinel missing"; exit 1; }
