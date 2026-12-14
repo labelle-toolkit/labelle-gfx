@@ -2813,6 +2813,42 @@ test "GfxRenderer: screenToDesign callable on a const renderer reference" {
     try testing.expectEqual(@as(f32, 8.0), out.y);
 }
 
+// ── designToPhysical (labelle-gfx#353) ──────────────────────────────
+//
+// Like the size accessors further down, only `FitBackend` can tell the
+// forwarding branch from the passthrough: on `MockBackend` the two are
+// the same function.
+
+test "GfxRenderer: designToPhysical is passthrough when backend has no hook" {
+    const Renderer = GfxRenderer(MockBackend, DefaultLayers, u32);
+    var renderer = Renderer.init(testing.allocator);
+    defer renderer.deinit();
+
+    const renderer_const: *const Renderer = &renderer;
+    const out = renderer_const.designToPhysical(123.5, 456.25);
+    try testing.expectEqual(@as(f32, 123.5), out.x);
+    try testing.expectEqual(@as(f32, 456.25), out.y);
+}
+
+test "GfxRenderer: designToPhysical forwards to the backend's fit + letterbox" {
+    // 1024x768 canvas in a 900x1200 portrait surface: fit = 900/1024,
+    // so the canvas is 900x675 physical px with a 262.5 px letterbox
+    // above and below (the same strip the size-accessor tests derive).
+    const Renderer = GfxRenderer(FitBackend, DefaultLayers, u32);
+    var renderer = Renderer.init(testing.allocator);
+    defer renderer.deinit();
+
+    fitResetState(1024, 768, 900, 1200);
+
+    // Canvas origin lands at the top of the letterbox, not at (0, 0):
+    // a bare scale (no offset) would put it at the surface corner.
+    try expectPtEq(.{ .x = 0, .y = 262.5 }, renderer.designToPhysical(0, 0));
+    // Canvas centre is the surface centre.
+    try expectPtEq(.{ .x = 450, .y = 600 }, renderer.designToPhysical(512, 384));
+    // Far canvas corner stops a letterbox short of the surface bottom.
+    try expectPtEq(.{ .x = 900, .y = 937.5 }, renderer.designToPhysical(1024, 768));
+}
+
 // ── GOLDEN REGRESSION: single-active-camera draw sequence (gfx#724 PR 1) ──
 //
 // The camera-layer-binding inversion (labelle-engine#723/#724 PR 1) flips the

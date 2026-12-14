@@ -483,6 +483,27 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
             return .{ .x = px, .y = py };
         }
 
+        /// Convert a design-pixel coordinate to a physical-framebuffer
+        /// pixel — the inverse of `screenToDesign`, accounting for the
+        /// aspect-fit scale AND the letterbox/pillarbox offset.
+        ///
+        /// Optional backend hook: bgfx, sokol and wgpu define
+        /// `pub fn designToPhysical(pos: Vector2) Vector2`, taking a single
+        /// `Vector2` like `worldToScreen` (not the `(f32, f32)` pair
+        /// `screenToDesign` takes), so this adapts `(dx, dy)` → `Vector2`
+        /// → `ScreenPoint`. Backends without a design/physical distinction
+        /// (raylib, SDL, mock) get a passthrough, matching
+        /// `screenToDesign`.
+        ///
+        /// The engine's `Game.designToScreen` forwards here.
+        pub fn designToPhysical(_: *const Self, dx: f32, dy: f32) ScreenPoint {
+            if (@hasDecl(BackendImpl, "designToPhysical")) {
+                const r = BackendImpl.designToPhysical(.{ .x = dx, .y = dy });
+                return .{ .x = r.x, .y = r.y };
+            }
+            return .{ .x = dx, .y = dy };
+        }
+
         /// The **physical framebuffer** size — the real surface bgfx draws
         /// into, in backend-native pixels (2x the window on a Retina
         /// display, the live canvas size x `devicePixelRatio` on wasm).
