@@ -84,6 +84,14 @@ circles, arrows and text. World-space draws go through the active camera
 (one pass per split-screen pane, at most one full-window camera);
 screen-space draws are painted flat afterwards.
 
+A `.rect` is corner `(x1, y1)` plus size (`x2` = width, `y2` = height). In
+**both** spaces the renderer normalises it to a positive height before drawing:
+`y = min(y1, y1 + height)`, `height = |height|`. A positive height draws as
+given. A negative height draws the band `[y1 + height, y1]`, so in screen space
+its top edge is `y1 + height`, not `y1`. A raw negative height would reach the
+backend as an inverted rect, which most backends draw as nothing
+(labelle-gfx#322).
+
 No enable / category / group filtering happens here. labelle-engine's
 `GizmoState` drops a disabled category *before* the draw reaches this list, so
 every kind — text included — is filtered identically and no primitive has a
