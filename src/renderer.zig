@@ -1373,7 +1373,8 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
             // Map world-space gizmo Y to screen via the same canonical core
             // transform as entity positions. `screen_height == 0` is the
             // sentinel for screen-space gizmos (passed by the caller above),
-            // which are already in screen space and never flip. Under `.up`
+            // which are already in screen space and never flip (a `.rect` is
+            // still normalised to a positive height, see below). Under `.up`
             // this is `screen_height - y` (today's behavior); under `.down` it
             // is the identity.
             const y1 = if (screen_height > 0) core.toScreenY(y_axis, d.y1, screen_height) else d.y1;
@@ -1394,6 +1395,16 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
                     // scales, once the camera transform is applied on top) on the
                     // exact pixels a sprite at those world coords would — for
                     // either y-axis and any camera pan/zoom.
+                    //
+                    // The min/|delta| normalisation applies to BOTH spaces on
+                    // purpose (labelle-gfx#322). Screen-space rects skip the
+                    // flip but are still normalised: `.y = min(y1, y1 + h)`,
+                    // `.height = |h|`. A positive height is unchanged; a
+                    // negative height becomes the same pixels as a positive-
+                    // height rect spanning `[y1 + h, y1]`, so its `.y` moves to
+                    // `y1 + h`. A raw negative height would reach the backend
+                    // as an inverted rect, which most backends draw as
+                    // nothing, and world space already normalises the same way.
                     const ry0 = if (screen_height > 0) core.toScreenY(y_axis, d.y1, screen_height) else d.y1;
                     const ry1 = if (screen_height > 0) core.toScreenY(y_axis, d.y1 + d.y2, screen_height) else d.y1 + d.y2;
                     B.drawRectangleRec(.{

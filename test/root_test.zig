@@ -2254,8 +2254,9 @@ test "GfxRenderer: screen-space gizmo rect is untouched (corner + size, no camer
     MockBackend.setScreenSize(800, 600);
 
     // The screen-space pass is called with `screen_height == 0` (no flip) and
-    // NO camera. It was correct before the fix and must stay byte-identical: a
-    // rect at (x1,y1) size (w,h) records verbatim as (x1, y1, w, h).
+    // NO camera. With a POSITIVE height the min/|delta| normalisation is a
+    // no-op, so a rect at (x1,y1) size (w,h) records verbatim as
+    // (x1, y1, w, h). The negative-height case is pinned by the next test.
     const Renderer = GfxRenderer(MockBackend, DefaultLayers, u32);
     var renderer = Renderer.init(testing.allocator);
     defer renderer.deinit();
@@ -2277,6 +2278,73 @@ test "GfxRenderer: screen-space gizmo rect is untouched (corner + size, no camer
     try testing.expectEqual(@as(f32, 20), rec.y);
     try testing.expectEqual(@as(f32, 40), rec.width);
     try testing.expectEqual(@as(f32, 12), rec.height);
+}
+
+// ── Negative-height gizmo rects are normalised in both spaces (gfx#322) ──
+//
+// Decided contract: screen-space and world-space rects BOTH normalise a
+// negative height to a positive-height rect (`y = min`, `height = |h|`). A raw
+// negative height reaches the backend as an inverted rect, which most backends
+// draw as nothing, and the two spaces should behave the same way.
+
+test "GfxRenderer: screen-space gizmo rect with a negative height is normalised to a positive height (gfx#322)" {
+    MockBackend.initMock(testing.allocator);
+    defer MockBackend.deinitMock();
+    MockBackend.setScreenSize(800, 600);
+
+    const Renderer = GfxRenderer(MockBackend, DefaultLayers, u32);
+    var renderer = Renderer.init(testing.allocator);
+    defer renderer.deinit();
+    renderer.setScreenHeight(600);
+
+    const draws = [_]core.GizmoDraw{.{
+        .kind = .rect,
+        .x1 = 10,
+        .y1 = 20,
+        .x2 = 40,
+        .y2 = -40,
+        .space = .screen,
+    }};
+    renderer.renderGizmoDraws(&draws);
+
+    // Band [y1 + h, y1] = [-20, 20]: `.y` is the min corner, height is |h|.
+    try testing.expectEqual(@as(usize, 1), MockBackend.getShapeCallCount());
+    const rec = MockBackend.getShapeCalls()[0].rect;
+    try testing.expectEqual(@as(f32, 10), rec.x);
+    try testing.expectEqual(@as(f32, -20), rec.y);
+    try testing.expectEqual(@as(f32, 40), rec.width);
+    try testing.expectEqual(@as(f32, 40), rec.height);
+}
+
+test "GfxRenderer: world-space gizmo rect with a negative height is normalised to a positive height (gfx#322)" {
+    MockBackend.initMock(testing.allocator);
+    defer MockBackend.deinitMock();
+    MockBackend.setScreenSize(800, 600);
+
+    const Renderer = GfxRenderer(MockBackend, DefaultLayers, u32);
+    var renderer = Renderer.init(testing.allocator);
+    defer renderer.deinit();
+    const screen_h: f32 = 600;
+    renderer.setScreenHeight(screen_h);
+
+    // World corner (100, 50) with height -40 spans world y [10, 50].
+    const draws = [_]core.GizmoDraw{.{
+        .kind = .rect,
+        .x1 = 100,
+        .y1 = 50,
+        .x2 = 30,
+        .y2 = -40,
+        .space = .world,
+    }};
+    renderer.renderGizmoDraws(&draws);
+
+    // Under `.up` the world top (y = 50) is the smaller screen y: 600 - 50 = 550.
+    try testing.expectEqual(@as(usize, 1), MockBackend.getShapeCallCount());
+    const rec = MockBackend.getShapeCalls()[0].rect;
+    try testing.expectEqual(@as(f32, 100), rec.x);
+    try testing.expectEqual(core.toScreenY(.up, 50, screen_h), rec.y);
+    try testing.expectEqual(@as(f32, 30), rec.width);
+    try testing.expectEqual(@as(f32, 40), rec.height);
 }
 
 // ── World gizmos compose with the design→physical aspect-fit (gfx#314) ──
