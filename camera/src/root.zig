@@ -344,7 +344,7 @@ pub fn CameraWith(comptime BackendImpl: type, comptime y_axis: YAxis) type {
             // backends that don't pillarbox/letterbox keeps the API
             // usable on raylib without any backend-side change.
             if (@hasDecl(BackendImpl, "designToPhysical")) {
-                // The sokol impl takes a single `Vector2`, matching
+                // Backend impls take a single `Vector2`, matching
                 // the trait convention used by `worldToScreen` /
                 // `screenToWorld`. The `Backend(Impl)` trait wrapper
                 // in `src/backend.zig` is the same shape; `Camera`
@@ -359,7 +359,7 @@ pub fn CameraWith(comptime BackendImpl: type, comptime y_axis: YAxis) type {
 
         /// Convert a **physical-framebuffer** pixel — the same
         /// coordinate space ImGui uses (`io.MousePos` /
-        /// `igGetIO().DisplaySize`), and the space sokol_app touch /
+        /// `igGetIO().DisplaySize`), and the space backend touch /
         /// mouse events arrive in — to a world coordinate. Inverse
         /// of `worldToFramebuffer`.
         ///

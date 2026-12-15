@@ -115,7 +115,7 @@ const NoMaterialBackend = struct {
 };
 
 /// The same contract surface PLUS the optional material decls with the full
-/// curated set — the bgfx/sokol shape, logging which program each submission
+/// curated set — the bgfx shape, logging which program each submission
 /// binds. Every shared decl is an alias of `NoMaterialBackend`'s so the two
 /// fixtures cannot drift.
 const OrderedBackend = struct {
@@ -151,7 +151,7 @@ const OrderedBackend = struct {
     pub const worldToScreen = NoMaterialBackend.worldToScreen;
     pub const setDesignSize = NoMaterialBackend.setDesignSize;
 
-    /// All four curated effects supported — the bgfx/sokol shape.
+    /// All four curated effects supported — the bgfx shape.
     pub fn materialSupported(effect: MaterialEffect) bool {
         return effect != .none;
     }
@@ -219,10 +219,8 @@ test "Material degrade: the no-decl surface advertises the empty capability set"
 
 /// Count program/pipeline switches in a submission stream: a switch every time
 /// consecutive submissions bind different programs. This is the dominant
-/// batching cost on both leading backends — bgfx submits one draw per sprite
-/// either way (a program flip between submits is the added driver cost), and
-/// sokol coalesces consecutive same-program sprite geometry while every
-/// material draw is its own raw-`sg` pipeline-apply + draw.
+/// batching cost on bgfx, which submits one draw per sprite either way (a
+/// program flip between submits is the added driver cost).
 fn programSwitches(log: []const Submission) usize {
     if (log.len == 0) return 0;
     var switches: usize = 0;
