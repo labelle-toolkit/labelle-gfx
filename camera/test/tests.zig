@@ -143,8 +143,8 @@ const MockBackend = struct {
 
 // Pillarboxing test backend — defines `screenToDesign` /
 // `designToPhysical` so `framebufferToWorld` and `worldToFramebuffer`
-// take their non-fallback paths. The transform mimics a sokol-style
-// fit: physical-px to design-px applies a 100-px horizontal bar
+// take their non-fallback paths. The transform mimics a letterboxing
+// backend's fit: physical-px to design-px applies a 100-px horizontal bar
 // offset on each side and a 50-px vertical bar, plus a 2× scale
 // (i.e. design coords are (physical - bar) / 2). `designToPhysical`
 // is the exact inverse. `screenToWorld`/`worldToScreen` stay identity
@@ -406,7 +406,7 @@ pub const CameraTests = struct {
         // MockBackend doesn't define `designToPhysical`, so the
         // backend wrapper's `@hasDecl` fallback returns the
         // identity transform — `worldToFramebuffer` collapses to
-        // `worldToScreen`. Sokol-side transform coverage lives in
+        // `worldToScreen`. Backend-side transform coverage lives in
         // `labelle-cli/test/imgui-anchor-test` (visual repro) since
         // backend internals (`fit_scale_*`, `bar_*`) aren't reachable
         // from this test harness.
@@ -443,7 +443,7 @@ pub const CameraTests = struct {
     test "framebufferToWorld applies backend screenToDesign before screenToWorld" {
         // PillarboxBackend's `screenToDesign` undoes a 100-px horizontal
         // bar (each side), 50-px vertical bar, and a 2× scale — the
-        // shape sokol uses on Android. Physical (110, 70) maps to
+        // shape a letterboxing backend uses on Android. Physical (110, 70) maps to
         // design (5, 10); the camera's `screenToWorld` then Y-flips
         // (Y-up world over a 600-px backend height) to produce world
         // (5, 590). Without the `screenToDesign` pre-step the result

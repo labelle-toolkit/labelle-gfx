@@ -4,7 +4,7 @@ Backend-agnostic, retained-mode 2D graphics engine for Zig. Part of the [labelle
 
 ## Features
 
-- **Pluggable backends** -- abstracts over any graphics library (raylib, SDL2, bgfx, sokol, etc.) via a compile-time validated `Backend` interface
+- **Pluggable backends** -- abstracts over any graphics library (raylib, SDL2, bgfx, etc.) via a compile-time validated `Backend` interface
 - **Retained-mode rendering** -- entity state is cached with dirty tracking for efficient updates
 - **Sprites, shapes, text, and icons** -- full 2D rendering primitive set with rotation, scale, flip, tint, and pivot support
 - **Layer system** -- user-defined layer enums with world-space and screen-space modes, validated at comptime
@@ -34,12 +34,6 @@ gracefully: the sprite draws un-shaded and a warn-once notes the drop. For a
 zero-cost, every-backend tint animation use `effects.TintPulse` instead; the
 GPU material is for soft-edged/partial-mix shading.
 
-Cross-backend visual parity of the effect set is CI-gated here (the seam
-owner): `zig build material-cross-check` fetches the bgfx and sokol committed
-golden captures of the same 10-column material scene AND the same bloom→crt
-post-fx scene at SHAs pinned in `build.zig` and diffs them per effect
-(`tools/material_cross_check.zig`).
-
 ### Batching cost
 
 `Material.effect == .none` (the default) is byte-identical to the plain sprite
@@ -67,11 +61,8 @@ breaks batching on two axes, measured by the batch-cost test in
 Backend mechanics behind those counts: **bgfx** submits one transient-buffer
 draw per sprite either way — a material adds the per-effect program, four
 `vec4` uniform uploads, and (for `palette_swap`/`dissolve`) an aux texture
-bind. **sokol** coalesces all plain sprites into a single sokol_gl batch per
-frame, while each material draw is its own raw-`sg` pipeline-apply + draw,
-composited after the sprite batch (so on sokol, material draws currently
-render on top of plain sprites regardless of z-order). **raylib** has no
-material seam — everything takes the plain (rlgl-batched) path.
+bind. **raylib** has no material seam — everything takes the plain
+(rlgl-batched) path.
 
 Practical guidance: keep materials the exception (the flashing hit target, the
 dissolving pickup — a few sprites), never a whole-layer default, and group

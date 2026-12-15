@@ -461,7 +461,7 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
             self.inner.updateTexture(id, pixels);
         }
 
-        /// Convert a physical-pixel screen coordinate (sokol_app touch /
+        /// Convert a physical-pixel screen coordinate (touch /
         /// mouse event coords) to a design-pixel coordinate inside the
         /// pillarboxed/letterboxed canvas.
         ///
@@ -487,7 +487,7 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
         /// pixel — the inverse of `screenToDesign`, accounting for the
         /// aspect-fit scale AND the letterbox/pillarbox offset.
         ///
-        /// Optional backend hook: bgfx, sokol and wgpu define
+        /// Optional backend hook: bgfx and wgpu define
         /// `pub fn designToPhysical(pos: Vector2) Vector2`, taking a single
         /// `Vector2` like `worldToScreen` (not the `(f32, f32)` pair
         /// `screenToDesign` takes), so this adapts `(dx, dy)` → `Vector2`
@@ -517,7 +517,7 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
         /// The naming here is a trap worth stating plainly: the contract's
         /// `getScreenWidth`/`getScreenHeight` return the **DESIGN** canvas,
         /// not the surface (bgfx `getScreenWidth` returns `design_w`;
-        /// sokol, wgpu and null do the same). The physical surface is a
+        /// wgpu and null do the same). The physical surface is a
         /// SEPARATE, optional pair — `physicalWidth`/`physicalHeight` —
         /// which only backends that letterbox a fixed canvas define.
         ///
@@ -545,7 +545,7 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
         /// Unguarded, because `getScreenWidth`/`getScreenHeight` are
         /// REQUIRED contract decls (labelle-core `backend_contract`) and
         /// every backend returns its design canvas from them — the fixed
-        /// one where it letterboxes (bgfx/sokol/wgpu/null return
+        /// one where it letterboxes (bgfx/wgpu/null return
         /// `design_w`), the live window where it does not (raylib and SDL
         /// return the window, which for them IS the canvas). Either way
         /// the answer is the space `Position` is authored in, which is

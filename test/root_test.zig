@@ -2351,7 +2351,7 @@ test "GfxRenderer: world-space gizmo rect with a negative height is normalised t
 //
 // The MockBackend can't catch the *whole* bug: it has no aspect-fit, so a
 // gizmo and a sprite at the same design-space coord always coincide there.
-// On a REAL backend (bgfx/sokol/raylib) draw calls are letterboxed design→
+// On a REAL backend (bgfx/raylib) draw calls are letterboxed design→
 // physical at draw time, gated by a `setApplyFit` global. Every LAYER sets
 // that global before `cam.begin()` (renderer.zig layer loop). `renderGizmoDraws`
 // was the ONE render pass that never set it — so world gizmos inherited whatever
@@ -2423,7 +2423,7 @@ fn fitRecord(p: MockBackend.Vector2) void {
 }
 
 /// Backend that models the design→physical aspect-fit + camera pipeline (bgfx/
-/// sokol/raylib shape). Boring/unused decls delegate to MockBackend so the
+/// raylib shape). Boring/unused decls delegate to MockBackend so the
 /// contract validates; the fit-relevant + recording decls are implemented here.
 const FitBackend = struct {
     pub const DecodedImage = MockBackend.DecodedImage;
