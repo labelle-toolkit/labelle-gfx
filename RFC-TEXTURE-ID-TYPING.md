@@ -1,6 +1,6 @@
 # RFC: Typed texture identifiers across the toolkit
 
-**Status:** proposed
+**Status:** proposed. Most of it is implemented under Epic #328: labelle-core#67 (types), gfx#330/#331/#332 (registry and `nativeTextureId`), bgfx#72 (phase 3), engine#814 (engine seam). Line references below describe the code when the RFC was written and may be stale.
 **Issues:** #324 (raw-id fallback shares a namespace with minted keys), #326 (gfx-minted ids break backend-native accessors)
 
 ## Summary
@@ -55,31 +55,41 @@ pub fn nativeTextureId(self: *Self, id: TextureId) ?BackendTextureId
 pub fn nativeTextureId(self: *Self, id: TextureId) ?BackendTextureId
 ```
 
+**Owner of the mapping.** The `RetainedEngineWith` texture registry (`textures`, keyed by `TextureId`) is the only owner of the `TextureId → BackendTextureId` mapping. gfx's `Renderer.nativeTextureId` and labelle-engine's `game.nativeTextureId` only forward to it and keep no table of their own. The result is `null` for `TextureId.invalid`, for an id the registry never issued, for an unloaded id, and for an id whose backend texture is currently invalidated (surface loss). Callers must handle `null` and never fall back to the raw value.
+
 With that, the FP line above stops compiling: `nativeTextureHandle` takes a `BackendTextureId` and is handed a `TextureId`.
 
 ### What this closes
 
 - **#326** becomes a compile error at the call site.
-- **#324** — a backend-native id landing on a live minted entry — becomes unconstructible, because `sprite.texture` is a `TextureId` and a backend value cannot be spelled as one without an explicit, auditable cast.
+- **#324** — a backend-native id landing on a live minted entry — can no longer happen by accident, because `sprite.texture` is a `TextureId` and a backend value cannot be spelled as one without an explicit cast.
+
+**What the guarantee is, and is not.** This is nominal typing, not unforgeability. A non-exhaustive `enum(u32)` still accepts `@enumFromInt` / `@fromBackingInt` of any integer, and `toInt()` / `@intFromEnum` still expose the raw value. The boundary is:
+- core's `TextureId` has **no** `from(u32)` constructor (Open question 1, resolved this way in labelle-core#67);
+- the only sanctioned raw construction is the registry's own `@fromBackingInt` at the point where it allocates a key; any other `@enumFromInt` / `@fromBackingInt` producing a `TextureId` or `BackendTextureId` is a review finding, and it is greppable;
+- converting a `BackendTextureId` to an integer and rewrapping it as a `TextureId` is the same kind of explicit, greppable cast.
+
+The types catch accidental confusion (both observed bugs were accidents). They do not stop a deliberate cast.
 
 ## Migration
 
 Ordered so every repo compiles at each step. Each hop is a release.
 
 1. **core** — add both types. Purely additive; minor.
-2. **gfx** — re-export core's `TextureId` in place of its own; key `textures` on the enum directly rather than `u32`; add `nativeTextureId`. No behaviour change.
-3. **backends** (7 + core's mock) — `Texture.id: BackendTextureId`; internal tables index on `@intFromEnum`. Backend accessors (`nativeTextureHandle`) take `BackendTextureId`. **Breaking** for each backend package.
-4. **engine** — `atlas.texture_id: TextureId`; `loadTextureFromMemory` returns `TextureId`; add the `nativeTextureId` seam. **Breaking**; needs the `labelle migrate` treatment if any game stores the value.
-5. **games** — FP's `ui_kit.zig` moves to `game.nativeTextureId`, dropping its reach into `game.renderer`. labelle-spine's `atlas_texture_id` and its `rendererObject` packing follow.
+2. **gfx** — re-export core's `TextureId` in place of its own; key `textures` on the enum directly rather than `u32`; add `nativeTextureId`. `nativeTextureId` accepts both a `u32` and a `BackendTextureId` `Texture.id` (comptime branch), so backends can migrate one at a time. Every upload path mints a registry key, **including `createTextureFromPixels`** (it used to key by the backend id, `TextureId.from(tex.id)`). No behaviour change for callers.
+3. **engine seam (additive)** — add `game.nativeTextureId(TextureId) ?BackendTextureId`, forwarding to gfx. Nothing is removed. Not breaking.
+4. **games** — FP's `ui_kit.zig` moves to `game.nativeTextureId`, dropping its reach into `game.renderer`. labelle-spine's `atlas_texture_id` and its `rendererObject` packing follow. This must ship **before** step 5, so a game never sees a backend whose accessor it cannot call.
+5. **backends** (7 + core's mock) — `Texture.id: BackendTextureId`; internal tables index on `@intFromEnum`. Backend accessors (`nativeTextureHandle`) take `BackendTextureId`. **Breaking** for each backend package, but every in-tree caller has already moved to the step-3 seam.
+6. **engine types** — `atlas.texture_id: TextureId`; `loadTextureFromMemory` and `createTextureFromPixels` return `TextureId` instead of `u32`. **Breaking**; needs the `labelle migrate` treatment if any game stores the value.
 
 ### Open questions
 
-1. **Keep `TextureId.from(u32)`?** It is the escape hatch that permits exactly the bug being designed out. Options: drop it; rename to `fromRawUnchecked` so uses are greppable; or keep it gfx-private.
+1. **Keep `TextureId.from(u32)`?** It is the escape hatch that permits exactly the bug being designed out. Options: drop it; rename to `fromRawUnchecked` so uses are greppable; or keep it gfx-private. *Resolved:* dropped. Core's type has no `from` (labelle-core#67), and the registry uses `@fromBackingInt` at its one allocation site (see "What the guarantee is").
 2. **Save/load.** Texture ids are runtime-assigned and already meaningless across runs, but anything persisting one needs auditing before `atlas.texture_id` changes type.
 3. **Does `BackendTextureId` belong in core, or in a backend-contract module?** Core is where the `Texture` struct contract already lives, which argues for core.
-4. **Scale.** Five coordinated releases across nine repos, for one bug that happened and one that is theoretical. The alternative (type only the backend side) would have caught the incident that occurred for a fraction of the cost — recorded here so the trade is explicit, not forgotten.
+4. **Scale.** Five coordinated releases across nine repos, for two observed bugs: #326 shipped and broke FP's UI kit, and #324 was a real overwrite, fixed in place and pinned by regression tests in `test/root_test.zig` ("a catalog handle and a minted key never collide", "an unregistered minted key draws nothing"). Only #326 was hit in a shipped game. The alternative (type only the backend side) would have caught the incident that occurred for a fraction of the cost — recorded here so the trade is explicit, not forgotten.
 
 ## Alternatives considered
 
 - **Typed seam only** (`nativeTextureId` with no new types) — non-breaking and quick; leaves the same silent failure reachable by anyone passing the wrong `u32`.
-- **Type only the backend side** (`BackendTextureId`, engine handle stays `u32`) — makes #326 a compile error for a change confined to core + gfx + bgfx + one call site; leaves #324 open.
+- **Type only the backend side** (`BackendTextureId`, engine handle stays `u32`). Scope: only labelle-bgfx's `nativeTextureHandle` takes a `BackendTextureId`. The eight `Texture.id` fields stay `u32`, and gfx's `nativeTextureId` wraps the stored `u32` with one explicit `@fromBackingInt` at the registry. Cost: core (add the type) + gfx (seam) + bgfx (one accessor) + one FP call site, so four repos and one breaking release (bgfx), against nine repos and five releases for the full design. It makes #326 a compile error but leaves #324 open. Typing every `Texture.id` instead would put this alternative back at roughly the full design's cost, since all eight backend and mock declarations would migrate.
