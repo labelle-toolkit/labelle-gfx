@@ -3055,6 +3055,62 @@ test "GfxRenderer: render draws through every active camera" {
     try testing.expectEqual(@as(usize, 4), MockBackend.getCameraPasses().len);
 }
 
+test "GfxRenderer: setupSplitScreen panes draw the world without explicit tags (gfx#383)" {
+    // Manual split-screen from before camera-bound layers: the game only
+    // calls setupSplitScreen. Every pane must still render the world layer.
+    MockBackend.initMock(testing.allocator);
+    defer MockBackend.deinitMock();
+
+    const Renderer = GfxRenderer(MockBackend, DefaultLayers, u32);
+    var renderer = Renderer.init(testing.allocator);
+    defer renderer.deinit();
+
+    renderer.getCameraManager().setupSplitScreen(.vertical_split);
+    renderer.render();
+    try testing.expectEqual(@as(usize, 2), MockBackend.getCameraPasses().len);
+
+    MockBackend.resetMock();
+    renderer.getCameraManager().setupSplitScreen(.quadrant);
+    renderer.render();
+    try testing.expectEqual(@as(usize, 4), MockBackend.getCameraPasses().len);
+}
+
+test "GfxRenderer: a resize does not re-tag a pane the game untagged (gfx#383)" {
+    MockBackend.initMock(testing.allocator);
+    defer MockBackend.deinitMock();
+
+    const Renderer = GfxRenderer(MockBackend, DefaultLayers, u32);
+    var renderer = Renderer.init(testing.allocator);
+    defer renderer.deinit();
+
+    const mgr = renderer.getCameraManager();
+    mgr.setupSplitScreen(.vertical_split);
+    try testing.expect(mgr.getCamera(1).hasTag("main"));
+    mgr.getCamera(1).clearTag();
+    mgr.onFramebufferResize();
+    try testing.expect(mgr.isActive(1));
+    try testing.expect(!mgr.getCamera(1).hasTag("main"));
+}
+
+test "GfxRenderer: setupSplitScreen keeps an explicit camera tag (gfx#383)" {
+    // A slot the game tagged for another layer keeps its tag, so it does
+    // not join the "main" world passes.
+    MockBackend.initMock(testing.allocator);
+    defer MockBackend.deinitMock();
+
+    const Renderer = GfxRenderer(MockBackend, DefaultLayers, u32);
+    var renderer = Renderer.init(testing.allocator);
+    defer renderer.deinit();
+
+    const mgr = renderer.getCameraManager();
+    mgr.setTag(1, "minimap");
+    mgr.setupSplitScreen(.vertical_split);
+    try testing.expect(mgr.getCamera(0).hasTag("main"));
+    try testing.expect(mgr.getCamera(1).hasTag("minimap"));
+    renderer.render();
+    try testing.expectEqual(@as(usize, 1), MockBackend.getCameraPasses().len);
+}
+
 test "GfxRenderer: each split-screen camera renders with its own transform" {
     // Per-camera follow/pan must actually reach rendering: position
     // camera 0 and camera 1 differently, then assert both targets
@@ -4960,10 +5016,10 @@ test "renderWithLayerHooks: split-screen fires per camera, each scissored to its
     try testing.expectEqual(@as(usize, 2), rec.events[1].viewport_count);
     // Viewport applications: the before-hook prelude applies one per active
     // camera (cam0 left, cam1 right = 2). The DefaultLayers world layer binds to
-    // "main", which resolves ONLY through slot-0 (cam1 is untagged here), so it
-    // applies cam0's viewport once more (gfx#303: a "main" world view stays
-    // inside cam0's viewport) ⇒ 3 total. The two screen layers clear (unrecorded).
-    try testing.expectEqual(@as(usize, 3), MockBackend.getViewportCalls().len);
+    // "main", and setupSplitScreen tags both panes "main" (gfx#383), so the
+    // world layer applies each pane's viewport once more ⇒ 4 total. The two
+    // screen layers clear (unrecorded).
+    try testing.expectEqual(@as(usize, 4), MockBackend.getViewportCalls().len);
     // Each camera's before-hook drew its own background rectangle.
     try testing.expectEqual(@as(usize, 2), MockBackend.getShapeCallCount());
 }

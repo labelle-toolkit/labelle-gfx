@@ -584,6 +584,20 @@ pub fn CameraManagerWith(comptime BackendImpl: type, comptime y_axis: YAxis) typ
         pub fn setupSplitScreen(self: *Self, layout: SplitScreenLayout) void {
             self.current_layout = layout;
             self.recalculateViewports();
+
+            // Camera-bound layers (labelle-engine#724): a world layer renders
+            // through the cameras tagged with its camera, `"main"` by
+            // default. Before that, every active camera drew every layer, so
+            // a split-screen pane the game did not tag must still draw the
+            // world: tag each active, untagged slot `"main"`. An explicit
+            // tag (`setTag`) is kept (labelle-gfx#383). Only here, not in
+            // `recalculateViewports`: a resize must not re-tag a slot the
+            // game untagged after setting up the split.
+            var i: u3 = 0;
+            while (i < MAX_CAMERAS) : (i += 1) {
+                const idx: u2 = @intCast(i);
+                if (self.isActive(idx) and self.cameras[idx].tag_len == 0) self.cameras[idx].setTag("main");
+            }
         }
 
         pub fn recalculateViewports(self: *Self) void {
