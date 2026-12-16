@@ -3075,6 +3075,23 @@ test "GfxRenderer: setupSplitScreen panes draw the world without explicit tags (
     try testing.expectEqual(@as(usize, 4), MockBackend.getCameraPasses().len);
 }
 
+test "GfxRenderer: a resize does not re-tag a pane the game untagged (gfx#383)" {
+    MockBackend.initMock(testing.allocator);
+    defer MockBackend.deinitMock();
+
+    const Renderer = GfxRenderer(MockBackend, DefaultLayers, u32);
+    var renderer = Renderer.init(testing.allocator);
+    defer renderer.deinit();
+
+    const mgr = renderer.getCameraManager();
+    mgr.setupSplitScreen(.vertical_split);
+    try testing.expect(mgr.getCamera(1).hasTag("main"));
+    mgr.getCamera(1).clearTag();
+    mgr.onFramebufferResize();
+    try testing.expect(mgr.isActive(1));
+    try testing.expect(!mgr.getCamera(1).hasTag("main"));
+}
+
 test "GfxRenderer: setupSplitScreen keeps an explicit camera tag (gfx#383)" {
     // A slot the game tagged for another layer keeps its tag, so it does
     // not join the "main" world passes.
