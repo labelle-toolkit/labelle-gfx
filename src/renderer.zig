@@ -23,10 +23,10 @@ const EntityId = types_mod.EntityId;
 // *draw* sub-surface (`backend_contract.draw_fn_decls`), so every conforming
 // backend already has one:
 //
-//   - labelle-raylib forwards to raylib's `DrawText` against raylib's embedded
-//     default font (`labelle-raylib/src/gfx.zig:148`);
 //   - labelle-bgfx samples its own embedded 8×8 ASCII bitmap atlas
-//     (`labelle-bgfx/src/gfx/font.zig`, re-exported at `src/gfx.zig:378`).
+//     (`labelle-bgfx/src/gfx/font.zig`, re-exported at `src/gfx.zig:378`);
+//   - labelle-wgpu does the same with its own 8×8 atlas
+//     (`labelle-wgpu/src/gfx/font.zig`).
 //
 // Both are pixel-positioned and camera-aware, so neither needs bgfx's
 // `BGFX_DEBUG_TEXT` character-cell pass and neither backend needs a change to
@@ -46,8 +46,8 @@ const EntityId = types_mod.EntityId;
 /// `GizmoDraw` carries no size field (it is `kind, x1, y1, x2, y2, color,
 /// group, space, category, text` — `x2`/`y2` already mean width/radius/end-x
 /// for the other kinds), so the size is a renderer constant rather than a
-/// per-draw one. 10 px is raylib's default-font base size, and maps to a 1.25×
-/// scale of labelle-bgfx's 8×8 atlas.
+/// per-draw one. 10 px maps to a 1.25× scale of the 8×8 atlases labelle-bgfx
+/// and labelle-wgpu embed.
 pub const gizmo_text_size: f32 = 10;
 
 /// Longest `.text` gizmo string drawn. The string is borrowed for the duration
@@ -62,8 +62,9 @@ pub const gizmo_text_max_len: usize = 255;
 /// `size`.
 ///
 /// `size` per character is EXACT on labelle-bgfx (its glyph advance is
-/// `FONT_CHAR_W * size / FONT_CHAR_H` = `size`) and an OVER-estimate on raylib
-/// (whose default font advances roughly `size / 2`). Over-estimating is the
+/// `FONT_CHAR_W * size / FONT_CHAR_H` = `size`, and labelle-wgpu's 8×8 atlas
+/// advances the same) and an OVER-estimate on any backend whose font advances
+/// less (a proportional default font advances roughly `size / 2`). Over-estimating is the
 /// safe direction for a cull: the box is never smaller than the glyphs, so
 /// `gizmoTextVisible` can never discard a label that would have been partly
 /// on-screen.
@@ -73,8 +74,8 @@ pub fn gizmoTextExtent(text: []const u8, size: f32) struct { w: f32, h: f32 } {
     // and must not inflate the box.
     const drawn = text[0..@min(text.len, gizmo_text_max_len)];
 
-    // raylib's `DrawText` renders newline-separated rows, and `GizmoDraw.text`
-    // imposes no single-line restriction. A fixed one-row height would reject
+    // A backend's `drawText` may render newline-separated rows, and
+    // `GizmoDraw.text` imposes no single-line restriction. A fixed one-row height would reject
     // a multi-line label that starts above the viewport even though its later
     // rows are on-screen.
     var rows: f32 = 1;
@@ -102,8 +103,8 @@ pub fn gizmoTextExtent(text: []const u8, size: f32) struct { w: f32, h: f32 } {
 ///
 /// Text is culled rather than drawn off-screen for two reasons the geometric
 /// primitives don't share. A world label far outside the view projects to an
-/// enormous coordinate, and raylib's `drawText` narrows x/y with
-/// `@intFromFloat` — out-of-range there is illegal behaviour, not a harmless
+/// enormous coordinate, and a backend whose `drawText` narrows x/y with
+/// `@intFromFloat` hits illegal behaviour on out-of-range input, not a harmless
 /// off-screen quad. And a backend that ever routes this through a
 /// character-cell debug pass (bgfx's `dbgTextPrintf`) would CLAMP a negative
 /// column to 0 and stack every off-screen label in the corner.
@@ -384,8 +385,8 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
         // `drawRenderTarget`'s dest is SCREEN space (top-left, Y-down, pixels) —
         // NOT `y_axis`/world space and not camera-transformed, so it's forwarded
         // as-is with no `toScreenY`/camera flip. See the RetainedEngine note: a
-        // render-target composite is a screen op (mirror panel / HUD), like
-        // raylib's `DrawTextureRec`.
+        // render-target composite is a screen op (mirror panel / HUD), a plain
+        // screen-space blit of the target's texture.
 
         pub fn createRenderTarget(self: *Self, w: u16, h: u16) u32 {
             return self.inner.createRenderTarget(w, h);
@@ -461,7 +462,7 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
             self.inner.updateTexture(id, pixels);
         }
 
-        /// Convert a physical-pixel screen coordinate (sokol_app touch /
+        /// Convert a physical-pixel screen coordinate (touch /
         /// mouse event coords) to a design-pixel coordinate inside the
         /// pillarboxed/letterboxed canvas.
         ///
@@ -469,7 +470,7 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
         /// `pub fn screenToDesign(px: f32, py: f32) types_mod.ScreenPoint`
         /// (or any type with `f32` `x`/`y` fields), the renderer forwards
         /// to it. Backends that don't have a design/physical distinction
-        /// (raylib, etc.) get a passthrough — the input `(px, py)` is
+        /// (SDL, mock, etc.) get a passthrough — the input `(px, py)` is
         /// returned unchanged.
         ///
         /// Game scripts use this to translate touch / mouse coordinates
@@ -487,12 +488,12 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
         /// pixel — the inverse of `screenToDesign`, accounting for the
         /// aspect-fit scale AND the letterbox/pillarbox offset.
         ///
-        /// Optional backend hook: bgfx, sokol and wgpu define
+        /// Optional backend hook: bgfx and wgpu define
         /// `pub fn designToPhysical(pos: Vector2) Vector2`, taking a single
         /// `Vector2` like `worldToScreen` (not the `(f32, f32)` pair
         /// `screenToDesign` takes), so this adapts `(dx, dy)` → `Vector2`
         /// → `ScreenPoint`. Backends without a design/physical distinction
-        /// (raylib, SDL, mock) get a passthrough, matching
+        /// (SDL, mock) get a passthrough, matching
         /// `screenToDesign`.
         ///
         /// The engine's `Game.designToScreen` forwards here.
@@ -517,7 +518,7 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
         /// The naming here is a trap worth stating plainly: the contract's
         /// `getScreenWidth`/`getScreenHeight` return the **DESIGN** canvas,
         /// not the surface (bgfx `getScreenWidth` returns `design_w`;
-        /// sokol, wgpu and null do the same). The physical surface is a
+        /// wgpu and null do the same). The physical surface is a
         /// SEPARATE, optional pair — `physicalWidth`/`physicalHeight` —
         /// which only backends that letterbox a fixed canvas define.
         ///
@@ -545,9 +546,9 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
         /// Unguarded, because `getScreenWidth`/`getScreenHeight` are
         /// REQUIRED contract decls (labelle-core `backend_contract`) and
         /// every backend returns its design canvas from them — the fixed
-        /// one where it letterboxes (bgfx/sokol/wgpu/null return
-        /// `design_w`), the live window where it does not (raylib and SDL
-        /// return the window, which for them IS the canvas). Either way
+        /// one where it letterboxes (bgfx/wgpu/null return
+        /// `design_w`), the live window where it does not (SDL returns the
+        /// window, which for it IS the canvas). Either way
         /// the answer is the space `Position` is authored in, which is
         /// what callers mean by "design".
         ///
@@ -1158,7 +1159,7 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
             // content, like a world layer (`space != .screen_fill`), so the fit
             // is ON — which is also correct for the screen-space pass below
             // (a `.screen` layer is aspect-fit too; only `.screen_fill` is not).
-            // No-op on backends without the hook (raylib/mock) — folds away.
+            // No-op on backends without the hook (wgpu/mock) — folds away.
             if (@hasDecl(BackendImpl, "setApplyFit")) {
                 BackendImpl.setApplyFit(true);
             }
@@ -1373,7 +1374,8 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
             // Map world-space gizmo Y to screen via the same canonical core
             // transform as entity positions. `screen_height == 0` is the
             // sentinel for screen-space gizmos (passed by the caller above),
-            // which are already in screen space and never flip. Under `.up`
+            // which are already in screen space and never flip (a `.rect` is
+            // still normalised to a positive height, see below). Under `.up`
             // this is `screen_height - y` (today's behavior); under `.down` it
             // is the identity.
             const y1 = if (screen_height > 0) core.toScreenY(y_axis, d.y1, screen_height) else d.y1;
@@ -1394,6 +1396,16 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
                     // scales, once the camera transform is applied on top) on the
                     // exact pixels a sprite at those world coords would — for
                     // either y-axis and any camera pan/zoom.
+                    //
+                    // The min/|delta| normalisation applies to BOTH spaces on
+                    // purpose (labelle-gfx#322). Screen-space rects skip the
+                    // flip but are still normalised: `.y = min(y1, y1 + h)`,
+                    // `.height = |h|`. A positive height is unchanged; a
+                    // negative height becomes the same pixels as a positive-
+                    // height rect spanning `[y1 + h, y1]`, so its `.y` moves to
+                    // `y1 + h`. A raw negative height would reach the backend
+                    // as an inverted rect, which most backends draw as
+                    // nothing, and world space already normalises the same way.
                     const ry0 = if (screen_height > 0) core.toScreenY(y_axis, d.y1, screen_height) else d.y1;
                     const ry1 = if (screen_height > 0) core.toScreenY(y_axis, d.y1 + d.y2, screen_height) else d.y1 + d.y2;
                     B.drawRectangleRec(.{

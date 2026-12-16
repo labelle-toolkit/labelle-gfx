@@ -31,23 +31,12 @@ jobs:
         with:
           version: '0.17.1'
 
-      - name: Install raylib and sokol dependencies
+      # The next step runs `git lfs install`; nothing else here needs native
+      # packages (the suite runs on MockBackend and links only libc).
+      - name: Install Git LFS
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            libgl1-mesa-dev \
-            libx11-dev \
-            libxcursor-dev \
-            libxrandr-dev \
-            libxinerama-dev \
-            libxi-dev \
-            libxext-dev \
-            libxfixes-dev \
-            libxrender-dev \
-            libwayland-dev \
-            libxkbcommon-dev \
-            libasound2-dev \
-            git-lfs
+          sudo apt-get install -y git-lfs
 
       - name: Setup Git LFS
         run: git lfs install

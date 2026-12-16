@@ -132,9 +132,9 @@ pub fn RetainedEngineWith(comptime BackendImpl: type, comptime LayerEnum: type) 
         /// pixels (labelle-toolkit/labelle-engine#813).
         ///
         /// Minting our own key is what actually makes them disjoint. An
-        /// offset applied to the *catalog* side can't: sokol's `sg.Image.id`
-        /// is `(gen_ctr << 16) | slot`, so with enough slot recycling it
-        /// reaches any offset you pick (labelle-assembler#664 narrowed that
+        /// offset applied to the *catalog* side can't: a generational backend id
+        /// such as `(gen_ctr << 16) | slot` reaches any offset you pick
+        /// with enough slot recycling (labelle-assembler#664 narrowed that
         /// to `gen_ctr == 256` but could not close it). Backend ids are no
         /// longer keys at all — they live only in `TextureInfo`.
         pub const TEXTURE_KEY_BASE: u32 = 1 << 31;
@@ -869,7 +869,7 @@ pub fn RetainedEngineWith(comptime BackendImpl: type, comptime LayerEnum: type) 
         /// as a GL id and produces white quads. The adapter calls
         /// this immediately after `BackendImpl.uploadTexture` so the
         /// handle resolves to the real `BackendTexture` (with all
-        /// its aux sg.View / sg.Sampler fields, on sokol).
+        /// its backend-side aux fields).
         ///
         /// Idempotent: a repeated register on the same handle
         /// overwrites — the catalog already prevents double-uploads
@@ -965,7 +965,7 @@ pub fn RetainedEngineWith(comptime BackendImpl: type, comptime LayerEnum: type) 
         // Optional backend capability — the "display half" of in-engine video
         // (Flying-Platform/flying-platform-labelle#549). A backend opts in by
         // exposing `createDynamicTexture`/`updateTexture` (bgfx does); backends
-        // that don't (raylib/sokol today) still compile, since the call sites
+        // that don't (wgpu today) still compile, since the call sites
         // are `comptime @hasDecl`-gated and the unsupported branch never
         // references the missing decl.
 
@@ -1014,7 +1014,7 @@ pub fn RetainedEngineWith(comptime BackendImpl: type, comptime LayerEnum: type) 
         ///     one triangle). `len == 3 * numTris`.
         ///
         /// OPTIONAL: forwards only when the backend declares `drawMesh` (bgfx
-        /// today; raylib/sokol/wgpu/sdl omit it). On backends without it this
+        /// today; wgpu/sdl omit it). On backends without it this
         /// compiles to a no-op — safe to call unconditionally. No-ops too if
         /// `texture_id` is not a loaded texture.
         pub fn drawMesh(
@@ -1138,7 +1138,7 @@ pub fn RetainedEngineWith(comptime BackendImpl: type, comptime LayerEnum: type) 
         // labelle-bgfx#36) --
         //
         // OPTIONAL: forwarded only when the backend declares them (bgfx today;
-        // raylib/sokol/wgpu/sdl omit them), so on other backends these compile to
+        // wgpu/sdl omit them), so on other backends these compile to
         // no-ops / INVALID and callers may use them unconditionally. Unlike
         // textures, a render-target handle is a backend-native `u32` (no catalog
         // mapping), so it passes STRAIGHT THROUGH to `BackendImpl` — no `B`
@@ -1150,8 +1150,8 @@ pub fn RetainedEngineWith(comptime BackendImpl: type, comptime LayerEnum: type) 
         // origin, Y-DOWN, in pixels — NOT world/`y_axis` space, and NOT
         // camera-transformed. Compositing a render target is a screen operation
         // (a mirror panel / minimap / HUD element drawn at a fixed screen spot),
-        // so no `y_axis` flip or camera transform is applied — matching raylib's
-        // `DrawTextureRec` of a `RenderTexture2D`. The backend's NDC mapping
+        // so no `y_axis` flip or camera transform is applied — the composite is a
+        // plain screen-space blit of the target. The backend's NDC mapping
         // already treats these as top-left/Y-down.
 
         pub fn createRenderTarget(self: *Self, w: u16, h: u16) u32 {

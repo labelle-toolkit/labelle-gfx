@@ -4,7 +4,7 @@ Backend-agnostic, retained-mode 2D graphics engine for Zig. Part of the [labelle
 
 ## Features
 
-- **Pluggable backends** -- abstracts over any graphics library (raylib, SDL2, bgfx, sokol, etc.) via a compile-time validated `Backend` interface
+- **Pluggable backends** -- abstracts over any graphics library (bgfx, wgpu, SDL2, etc.) via a compile-time validated `Backend` interface
 - **Retained-mode rendering** -- entity state is cached with dirty tracking for efficient updates
 - **Sprites, shapes, text, and icons** -- full 2D rendering primitive set with rotation, scale, flip, tint, and pivot support
 - **Layer system** -- user-defined layer enums with world-space and screen-space modes, validated at comptime
@@ -29,16 +29,10 @@ engine.createSprite(id, .{
 
 The v1 effect set is fixed (`flash`, `palette_swap`, `dissolve`, `outline`) —
 not arbitrary user shaders — so every backend stays supportable. Backends
-without an effect (or without the material seam at all, e.g. raylib) degrade
+without an effect (or without the material seam at all, e.g. labelle-wgpu) degrade
 gracefully: the sprite draws un-shaded and a warn-once notes the drop. For a
 zero-cost, every-backend tint animation use `effects.TintPulse` instead; the
 GPU material is for soft-edged/partial-mix shading.
-
-Cross-backend visual parity of the effect set is CI-gated here (the seam
-owner): `zig build material-cross-check` fetches the bgfx and sokol committed
-golden captures of the same 10-column material scene AND the same bloom→crt
-post-fx scene at SHAs pinned in `build.zig` and diffs them per effect
-(`tools/material_cross_check.zig`).
 
 ### Batching cost
 
@@ -67,11 +61,8 @@ breaks batching on two axes, measured by the batch-cost test in
 Backend mechanics behind those counts: **bgfx** submits one transient-buffer
 draw per sprite either way — a material adds the per-effect program, four
 `vec4` uniform uploads, and (for `palette_swap`/`dissolve`) an aux texture
-bind. **sokol** coalesces all plain sprites into a single sokol_gl batch per
-frame, while each material draw is its own raw-`sg` pipeline-apply + draw,
-composited after the sprite batch (so on sokol, material draws currently
-render on top of plain sprites regardless of z-order). **raylib** has no
-material seam — everything takes the plain (rlgl-batched) path.
+bind. Backends with no material seam (e.g. **wgpu**) send everything down
+the plain sprite path.
 
 Practical guidance: keep materials the exception (the flashing hit target, the
 dissolving pickup — a few sprites), never a whole-layer default, and group
@@ -84,6 +75,14 @@ circles, arrows and text. World-space draws go through the active camera
 (one pass per split-screen pane, at most one full-window camera);
 screen-space draws are painted flat afterwards.
 
+A `.rect` is corner `(x1, y1)` plus size (`x2` = width, `y2` = height). In
+**both** spaces the renderer normalises it to a positive height before drawing:
+`y = min(y1, y1 + height)`, `height = |height|`. A positive height draws as
+given. A negative height draws the band `[y1 + height, y1]`, so in screen space
+its top edge is `y1 + height`, not `y1`. A raw negative height would reach the
+backend as an inverted rect, which most backends draw as nothing
+(labelle-gfx#322).
+
 No enable / category / group filtering happens here. labelle-engine's
 `GizmoState` drops a disabled category *before* the draw reaches this list, so
 every kind — text included — is filtered identically and no primitive has a
@@ -94,8 +93,8 @@ private path around it.
 A `.text` gizmo draws with the font the **backend already ships**. Nothing is
 loaded, baked, or licensed for a debug label: `drawText` is a required decl of
 labelle-core's *draw* sub-surface, so every conforming backend has one —
-raylib forwards to `DrawText` and its embedded default font, labelle-bgfx
-samples its own embedded 8×8 ASCII bitmap atlas. The draw site is still
+labelle-bgfx and labelle-wgpu each sample their own embedded 8×8 ASCII
+bitmap atlas. The draw site is still
 `@hasDecl`-gated, so a partial backend that omits the decl no-ops cleanly.
 
 Backend caveats, alongside the material/post-fx degradations above:
@@ -103,8 +102,8 @@ Backend caveats, alongside the material/post-fx degradations above:
 | Caveat | Where it bites |
 |---|---|
 | **Fixed size.** `GizmoDraw` has no size field, so every label draws at `renderer_mod.gizmo_text_size` (10 px). | every backend |
-| **ASCII only.** labelle-bgfx's atlas covers printable ASCII 32–126; anything outside advances the cursor and draws nothing. | labelle-bgfx |
-| **1 px snap.** raylib's `drawText` narrows x/y with `@intFromFloat`, so a label lands on whole pixels. | labelle-raylib |
+| **ASCII only.** The 8×8 atlases cover printable ASCII 32–126 at most; anything outside advances the cursor and draws nothing. | labelle-bgfx, labelle-wgpu |
+| **Partial glyph set.** labelle-wgpu's atlas defines only letters, digits and `! , - . / : ; = ? ( ) [ ]`; other printable characters (e.g. `#`, `+`, `%`) advance the cursor and draw blank. | labelle-wgpu |
 | **255-char truncation.** The borrowed string is copied into a stack buffer to NUL-terminate it for the backend; longer strings are truncated, not dropped. | every backend |
 
 `space = .world` labels are **projected through the active camera in the gizmo
@@ -141,7 +140,7 @@ Add `labelle-gfx` as a Zig dependency in your `build.zig.zon`:
 
 ```zig
 .labelle_gfx = .{
-    .url = "https://github.com/labelle-toolkit/labelle-gfx/archive/refs/tags/v3.1.0.tar.gz",
+    .url = "https://github.com/labelle-toolkit/labelle-gfx/archive/refs/tags/v3.1.1.tar.gz",
 },
 ```
 

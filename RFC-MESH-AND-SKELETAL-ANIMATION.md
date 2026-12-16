@@ -47,7 +47,7 @@ This RFC proposes:
 - **G1** — A backend-agnostic `MeshComponent` that flows through the existing retained
   pipeline (layers, z-index sorting, spatial culling, cameras) exactly like `SpriteComponent`.
 - **G2** — A `drawMesh` backend contract entry implemented across all backends in
-  `labelle-assembler/backends/` (bgfx, raylib, sokol, sdl), desktop + WASM.
+  `labelle-assembler/backends/` (bgfx, sdl), desktop + WASM.
 - **G3** — Blend modes (alpha, additive, multiply) — required by skeletal slots and
   absent from the renderer today.
 - **G4** — `labelle-dragon_bones` as a regular plugin: no assembler changes, no new
@@ -118,11 +118,9 @@ Notes:
 | Backend | Path | Blend |
 |---------|------|-------|
 | **bgfx** | New `programs.submitTexturedTriangles(vertices, indices, texture)` next to the existing `submitFlatTriangles`; `PosTexColorVertex` and the textured shader already exist for the sprite path — this is mostly plumbing. | `bgfx.setState` blend flags per submit. |
-| **raylib** | `rlgl`: `rlSetTexture(id)` + `rlBegin(RL_TRIANGLES)` + per-vertex `rlColor4ub`/`rlTexCoord2f`/`rlVertex2f`, iterating indices. Winding must be normalized per triangle (rlgl culls CW), as `drawTriangle` already does — but flipping vertex order must keep UV/color paired with position. | `rlSetBlendMode` around the batch. |
-| **sokol** | `sgl.enableTexture()` + `sgl.texture(...)` + `sgl.beginTriangles()` with per-vertex `sgl.v2f_t2f` + `sgl.c4b`. | One `sgl` pipeline per BlendMode, created at init, selected per call. |
 | **sdl** | `SDL_RenderGeometry(renderer, texture, SDL_Vertex[], indices)` — a 1:1 mapping; `SDL_Vertex` is `{pos, color, tex_coord}`. | `SDL_SetTextureBlendMode`; multiply needs `SDL_ComposeCustomBlendMode`. |
 
-All four submit geometry immediately (transient buffers / immediate mode), consistent with
+Both submit geometry immediately (transient buffers / immediate mode), consistent with
 how `drawTriangle` works today — no retained GPU vertex buffers, no new resource lifetime
 to manage.
 
@@ -328,7 +326,7 @@ Phases are independently shippable and strictly ordered by dependency:
 3. **labelle-core + labelle-gfx:** contract entry (`MeshVertex`, `BlendMode`,
    `drawMesh`), `MeshComponent`, sync/cull/sort/draw integration, tests with a mock
    backend (core/gfx must keep compiling with stubs alone).
-4. **Backends:** raylib, sokol, sdl implementations + a shared visual conformance
+4. **Backends:** sdl implementation + a shared visual conformance
    example (same mesh, all backends).
 5. **labelle-dragon_bones v1:** bones, slots, region attachments, play/fade API, hooks,
    convention dir, bundled example assets, demo in an example game.

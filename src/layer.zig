@@ -35,8 +35,8 @@ pub const LayerSpace = enum {
     ///
     ///   * **Design that follows the physical size.** The canvas is not
     ///     always fixed — a backend whose design size is never set falls
-    ///     back to the live screen size (labelle-raylib's
-    ///     `getDesignWidth`/`getDesignHeight` do exactly that), and a
+    ///     back to the live screen size (a backend's
+    ///     `getDesignWidth`/`getDesignHeight` may do exactly that), and a
     ///     project that re-sets it on resize is choosing the same thing.
     ///     There, widening the window DOES widen the canvas, and
     ///     canvas-derived content has to be re-derived rather than

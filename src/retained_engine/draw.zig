@@ -72,8 +72,8 @@ pub fn DrawHelpers(comptime Self: type) type {
             // Unregistered id: fabricate a backend texture from the id
             // itself. This is a DEGRADED path, not a second way to
             // reference a texture — the fabricated value carries no
-            // backend-side fields (raylib's `mipmaps`/`format`, sokol's
-            // view/sampler), so it renders white or garbage. It exists
+            // backend-side fields (e.g. bgfx's handle), so it renders
+            // white or garbage. It exists
             // because two legitimate cases reach it:
             //
             //   - a texture-less sprite (`texture` left at `.invalid`),
@@ -222,8 +222,8 @@ pub fn DrawHelpers(comptime Self: type) type {
                             }
                         } else {
                             // Rotated rectangle. Filled goes through
-                            // `drawRectanglePro` (sokol renders a
-                            // rotated sgl quad; backends without the
+                            // `drawRectanglePro` (backends with it
+                            // render a rotated quad; backends without the
                             // primitive emit a rotated outline via
                             // the backend shim's fallback). Outlines
                             // emit 4 line segments between the
@@ -234,8 +234,8 @@ pub fn DrawHelpers(comptime Self: type) type {
                             // Known cosmetic divergence: the
                             // axis-aligned outline uses
                             // `drawRectangleLinesEx` (backend-defined
-                            // stroke: sokol is always 1 px, raylib
-                            // centres the line on the rect edge); the
+                            // stroke placement relative to the rect
+                            // edge); the
                             // rotated outline uses `drawLine` which
                             // centres the line on the segment. For
                             // thin outlines the difference is

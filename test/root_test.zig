@@ -896,7 +896,7 @@ test "RetainedEngine: render produces draw calls" {
 
 // ── Material seam (labelle-gfx#305) ────────────────────────
 
-// Raylib-shaped degrade proof + batching-cost measurement (v1 acceptance).
+// No-material-backend degrade proof + batching-cost measurement (v1 acceptance).
 comptime {
     _ = @import("material_batch_cost.zig");
 }
@@ -1578,7 +1578,7 @@ test "PostFx: Bug 2 — post-fx nests inside a caller-bound render target (mirro
     // camera-aware render in beginRenderTarget(capture)/endRenderTarget(). The
     // post-fx driver's begin/resolve run INSIDE that. With a nesting render-
     // target stack (bgfx's view_stack — the ONLY real backend implementing the
-    // seam; raylib degrades), the post-fx'd result composites into the CALLER's
+    // seam; others degrade), the post-fx'd result composites into the CALLER's
     // target, not the backbuffer, and the caller's target is restored afterward.
     StackRtBackend.reset();
 
@@ -2254,8 +2254,9 @@ test "GfxRenderer: screen-space gizmo rect is untouched (corner + size, no camer
     MockBackend.setScreenSize(800, 600);
 
     // The screen-space pass is called with `screen_height == 0` (no flip) and
-    // NO camera. It was correct before the fix and must stay byte-identical: a
-    // rect at (x1,y1) size (w,h) records verbatim as (x1, y1, w, h).
+    // NO camera. With a POSITIVE height the min/|delta| normalisation is a
+    // no-op, so a rect at (x1,y1) size (w,h) records verbatim as
+    // (x1, y1, w, h). The negative-height case is pinned by the next test.
     const Renderer = GfxRenderer(MockBackend, DefaultLayers, u32);
     var renderer = Renderer.init(testing.allocator);
     defer renderer.deinit();
@@ -2279,11 +2280,78 @@ test "GfxRenderer: screen-space gizmo rect is untouched (corner + size, no camer
     try testing.expectEqual(@as(f32, 12), rec.height);
 }
 
+// ── Negative-height gizmo rects are normalised in both spaces (gfx#322) ──
+//
+// Decided contract: screen-space and world-space rects BOTH normalise a
+// negative height to a positive-height rect (`y = min`, `height = |h|`). A raw
+// negative height reaches the backend as an inverted rect, which most backends
+// draw as nothing, and the two spaces should behave the same way.
+
+test "GfxRenderer: screen-space gizmo rect with a negative height is normalised to a positive height (gfx#322)" {
+    MockBackend.initMock(testing.allocator);
+    defer MockBackend.deinitMock();
+    MockBackend.setScreenSize(800, 600);
+
+    const Renderer = GfxRenderer(MockBackend, DefaultLayers, u32);
+    var renderer = Renderer.init(testing.allocator);
+    defer renderer.deinit();
+    renderer.setScreenHeight(600);
+
+    const draws = [_]core.GizmoDraw{.{
+        .kind = .rect,
+        .x1 = 10,
+        .y1 = 20,
+        .x2 = 40,
+        .y2 = -40,
+        .space = .screen,
+    }};
+    renderer.renderGizmoDraws(&draws);
+
+    // Band [y1 + h, y1] = [-20, 20]: `.y` is the min corner, height is |h|.
+    try testing.expectEqual(@as(usize, 1), MockBackend.getShapeCallCount());
+    const rec = MockBackend.getShapeCalls()[0].rect;
+    try testing.expectEqual(@as(f32, 10), rec.x);
+    try testing.expectEqual(@as(f32, -20), rec.y);
+    try testing.expectEqual(@as(f32, 40), rec.width);
+    try testing.expectEqual(@as(f32, 40), rec.height);
+}
+
+test "GfxRenderer: world-space gizmo rect with a negative height is normalised to a positive height (gfx#322)" {
+    MockBackend.initMock(testing.allocator);
+    defer MockBackend.deinitMock();
+    MockBackend.setScreenSize(800, 600);
+
+    const Renderer = GfxRenderer(MockBackend, DefaultLayers, u32);
+    var renderer = Renderer.init(testing.allocator);
+    defer renderer.deinit();
+    const screen_h: f32 = 600;
+    renderer.setScreenHeight(screen_h);
+
+    // World corner (100, 50) with height -40 spans world y [10, 50].
+    const draws = [_]core.GizmoDraw{.{
+        .kind = .rect,
+        .x1 = 100,
+        .y1 = 50,
+        .x2 = 30,
+        .y2 = -40,
+        .space = .world,
+    }};
+    renderer.renderGizmoDraws(&draws);
+
+    // Under `.up` the world top (y = 50) is the smaller screen y: 600 - 50 = 550.
+    try testing.expectEqual(@as(usize, 1), MockBackend.getShapeCallCount());
+    const rec = MockBackend.getShapeCalls()[0].rect;
+    try testing.expectEqual(@as(f32, 100), rec.x);
+    try testing.expectEqual(core.toScreenY(.up, 50, screen_h), rec.y);
+    try testing.expectEqual(@as(f32, 30), rec.width);
+    try testing.expectEqual(@as(f32, 40), rec.height);
+}
+
 // ── World gizmos compose with the design→physical aspect-fit (gfx#314) ──
 //
 // The MockBackend can't catch the *whole* bug: it has no aspect-fit, so a
 // gizmo and a sprite at the same design-space coord always coincide there.
-// On a REAL backend (bgfx/sokol/raylib) draw calls are letterboxed design→
+// On a REAL backend (e.g. bgfx) draw calls are letterboxed design→
 // physical at draw time, gated by a `setApplyFit` global. Every LAYER sets
 // that global before `cam.begin()` (renderer.zig layer loop). `renderGizmoDraws`
 // was the ONE render pass that never set it — so world gizmos inherited whatever
@@ -2354,8 +2422,8 @@ fn fitRecord(p: MockBackend.Vector2) void {
     }
 }
 
-/// Backend that models the design→physical aspect-fit + camera pipeline (bgfx/
-/// sokol/raylib shape). Boring/unused decls delegate to MockBackend so the
+/// Backend that models the design→physical aspect-fit + camera pipeline (bgfx
+/// shape). Boring/unused decls delegate to MockBackend so the
 /// contract validates; the fit-relevant + recording decls are implemented here.
 const FitBackend = struct {
     pub const DecodedImage = MockBackend.DecodedImage;
@@ -2789,7 +2857,7 @@ test "GfxRenderer: screenToDesign is passthrough when backend has no hook" {
     // MockBackend doesn't define `screenToDesign`, so the renderer
     // returns the input coordinates unchanged. This is the path
     // every backend without a design/physical distinction takes
-    // (raylib, sdl2, mock).
+    // (sdl2, mock).
     const Renderer = GfxRenderer(MockBackend, DefaultLayers, u32);
     var renderer = Renderer.init(testing.allocator);
     defer renderer.deinit();
@@ -5517,7 +5585,7 @@ test "CameraBinding: a .world fallback layer stays inside cam0's viewport, not f
 // The `.text` arm was a literal `.text => {}` no-op: `game.drawGizmoText(...)`
 // compiled, stored, and rendered nothing. It now routes to the backend's
 // existing built-in font through the REQUIRED `drawText` draw-surface decl —
-// raylib's embedded default font, labelle-bgfx's embedded 8×8 atlas — so a
+// e.g. labelle-bgfx's and labelle-wgpu's embedded 8×8 atlases — so a
 // debug label costs no font asset.
 //
 // Two things the geometric arms don't do, and that these tests pin:
@@ -5527,15 +5595,15 @@ test "CameraBinding: a .world fallback layer stays inside cam0's viewport, not f
 //      like every other world gizmo, but its glyphs keep a constant on-screen
 //      size instead of scaling with zoom.
 //   2. An off-viewport label is CULLED rather than submitted — a far-away world
-//      label projects to an enormous coordinate, and raylib's `drawText`
-//      narrows x/y with `@intFromFloat`.
+//      label projects to an enormous coordinate, and a backend's `drawText`
+//      may narrow x/y with `@intFromFloat`.
 
 const renderer_mod = gfx.renderer_mod;
 
 test "gizmoTextExtent: over-estimates width so the cull never discards a visible label" {
     // `size` per character is exact on labelle-bgfx (glyph advance ==
-    // FONT_CHAR_W * size / FONT_CHAR_H == size) and an over-estimate on raylib
-    // (default font advances ~size/2). Over-estimating is the safe direction.
+    // FONT_CHAR_W * size / FONT_CHAR_H == size) and an over-estimate on a
+    // backend whose font advances less (a proportional font advances ~size/2). Over-estimating is the safe direction.
     const e = renderer_mod.gizmoTextExtent("abcd", 10);
     try testing.expectEqual(@as(f32, 40), e.w);
     try testing.expectEqual(@as(f32, 10), e.h);
@@ -5574,7 +5642,7 @@ test "gizmoTextVisible: keeps partly-on-screen labels, drops fully-off-screen on
 
     // Non-finite coordinates fall out as "not visible" — every comparison
     // against NaN is false. This is the guard that keeps a poisoned coordinate
-    // away from raylib's `@intFromFloat`.
+    // away from a backend's `@intFromFloat`.
     const nan = std.math.nan(f32);
     try testing.expect(!renderer_mod.gizmoTextVisible(nan, 100, "12345678", size, vw, vh));
     try testing.expect(!renderer_mod.gizmoTextVisible(100, nan, "12345678", size, vw, vh));
@@ -5737,8 +5805,8 @@ test "GfxRenderer: text gizmos obey the same per-camera pass rules as the line a
 }
 
 test "gizmoTextExtent: a multi-line label is as tall as its rows and as wide as its longest" {
-    // raylib's DrawText renders newline-separated rows, and GizmoDraw.text has
-    // no single-line restriction — so a fixed one-row height would cull a
+    // A backend's drawText may render newline-separated rows, and GizmoDraw.text
+    // has no single-line restriction — so a fixed one-row height would cull a
     // label whose later rows are on-screen.
     const e = renderer_mod.gizmoTextExtent("ab\ncdef\ng", 10);
     try testing.expectEqual(@as(f32, 40), e.w); // longest row is "cdef"
@@ -6029,7 +6097,7 @@ test "GfxRenderer: the two sizes derive the letterbox a screen layer cannot reac
 
 test "GfxRenderer: a backend with no design/physical split reports one size for both" {
     // MockBackend defines neither `physicalWidth` nor a separate canvas:
-    // its window IS its canvas (the raylib/SDL shape). Both accessors
+    // its window IS its canvas (the SDL shape). Both accessors
     // must agree, and the letterbox derived from them must be zero.
     const Renderer = GfxRenderer(MockBackend, DefaultLayers, u32);
     var renderer = Renderer.init(testing.allocator);
