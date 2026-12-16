@@ -117,9 +117,23 @@ pub fn build(b: *std.Build) void {
     });
     const wasm_check_step = b.step(
         "wasm-check",
-        "Analyse the tilemap loader for wasm32-emscripten (labelle-gfx#355)",
+        "Analyse the tilemap loader (labelle-gfx#355) and Screenshot.writeBmp (labelle-gfx#372) for wasm32-emscripten",
     );
     wasm_check_step.dependOn(&wasm_check_obj.step);
+
+    // Same analysis probe for `Screenshot.writeBmp` (labelle-gfx#372): web
+    // builds now write the capture into MEMFS instead of refusing, so the
+    // write path has to analyse for wasm32-emscripten too.
+    const screenshot_wasm_check_obj = b.addObject(.{
+        .name = "screenshot-wasm-check",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/screenshot_wasm_check.zig"),
+            .target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .emscripten }),
+            .optimize = .debug,
+            .link_libc = true,
+        }),
+    });
+    wasm_check_step.dependOn(&screenshot_wasm_check_obj.step);
 
     // wasm32-emscripten MEMFS runtime probe for the tilemap loader
     // (labelle-gfx#357). `wasm-check` above only proves the loader analyses;
