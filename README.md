@@ -102,7 +102,8 @@ Backend caveats, alongside the material/post-fx degradations above:
 | Caveat | Where it bites |
 |---|---|
 | **Fixed size.** `GizmoDraw` has no size field, so every label draws at `renderer_mod.gizmo_text_size` (10 px). | every backend |
-| **ASCII only.** The 8×8 atlases cover printable ASCII 32–126; anything outside advances the cursor and draws nothing. | labelle-bgfx, labelle-wgpu |
+| **ASCII only.** The 8×8 atlases cover printable ASCII 32–126 at most; anything outside advances the cursor and draws nothing. | labelle-bgfx, labelle-wgpu |
+| **Partial glyph set.** labelle-wgpu's atlas defines only letters, digits and `! , - . / : ; = ? ( ) [ ]`; other printable characters (e.g. `#`, `+`, `%`) advance the cursor and draw blank. | labelle-wgpu |
 | **255-char truncation.** The borrowed string is copied into a stack buffer to NUL-terminate it for the backend; longer strings are truncated, not dropped. | every backend |
 
 `space = .world` labels are **projected through the active camera in the gizmo
