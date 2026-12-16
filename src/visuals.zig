@@ -77,8 +77,8 @@ pub const Shape = union(enum) {
     /// inner and outer rims; `.outline` strokes the inner and outer rim loops
     /// (plus the two radial end-caps for a partial sweep). The renderer
     /// decomposes this into triangles / lines — no dedicated backend
-    /// primitive is required (a backend could later map it to raylib's native
-    /// `DrawRing`, but that is not required here).
+    /// primitive is required (a backend with a native ring primitive could
+    /// later map it to that, but that is not required here).
     pub const Ring = struct {
         inner_radius: f32 = 6,
         outer_radius: f32 = 10,
