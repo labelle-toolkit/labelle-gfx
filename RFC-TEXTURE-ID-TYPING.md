@@ -66,7 +66,10 @@ With that, the FP line above stops compiling: `nativeTextureHandle` takes a `Bac
 
 **What the guarantee is, and is not.** This is nominal typing, not unforgeability. A non-exhaustive `enum(u32)` still accepts `@enumFromInt` / `@fromBackingInt` of any integer, and `toInt()` / `@intFromEnum` still expose the raw value. The boundary is:
 - core's `TextureId` has **no** `from(u32)` constructor (Open question 1, resolved this way in labelle-core#67);
-- the only sanctioned raw construction is the registry's own `@fromBackingInt` at the point where it allocates a key; any other `@enumFromInt` / `@fromBackingInt` producing a `TextureId` or `BackendTextureId` is a review finding, and it is greppable;
+- sanctioned raw construction happens at each type's **owning boundary** only:
+  - a `TextureId` is built only by the registry's own `@fromBackingInt`, where it allocates a key;
+  - a `BackendTextureId` is built by a backend where it allocates its own texture-table entry (after step 5), and by the registry's legacy-backend adapter, which wraps a still-`u32` `Texture.id` during the migration (step 2's comptime branch in `nativeTextureId`);
+- a raw cast anywhere else, and any conversion that turns one namespace's value into the other type, is a review finding, and it is greppable;
 - converting a `BackendTextureId` to an integer and rewrapping it as a `TextureId` is the same kind of explicit, greppable cast.
 
 The types catch accidental confusion (both observed bugs were accidents). They do not stop a deliberate cast.
