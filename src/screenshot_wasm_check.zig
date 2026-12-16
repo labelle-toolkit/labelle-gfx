@@ -23,8 +23,18 @@ fn discardLog(
     _: anytype,
 ) void {}
 
+// Without this, re-adding `.emscripten` to the gate would turn the rest of
+// `writeBmp` into dead code after its early `FilesystemUnavailable` return,
+// and this probe would still compile without analysing the write path.
+comptime {
+    if (!window_utils.has_filesystem)
+        @compileError("wasm32-emscripten must take the MEMFS write path of Screenshot.writeBmp (labelle-gfx#372)");
+}
+
 export fn labelle_screenshot_wasm_probe() bool {
     const px = [_]u8{ 255, 0, 0, 255 };
-    window_utils.Screenshot.writeBmp(std.heap.wasm_allocator, "probe.bmp", &px, 1, 1) catch return false;
+    // c_allocator, like every emcc-linked consumer: with libc linked,
+    // emscripten's malloc owns the heap.
+    window_utils.Screenshot.writeBmp(std.heap.c_allocator, "probe.bmp", &px, 1, 1) catch return false;
     return true;
 }

@@ -198,7 +198,7 @@ pub fn build(b: *std.Build) void {
     });
     const wasm_check_step = b.step(
         "wasm-check",
-        "Analyse the tilemap loader for wasm32-emscripten (labelle-gfx#355)",
+        "Analyse the tilemap loader (labelle-gfx#355) and Screenshot.writeBmp (labelle-gfx#372) for wasm32-emscripten",
     );
     wasm_check_step.dependOn(&wasm_check_obj.step);
 

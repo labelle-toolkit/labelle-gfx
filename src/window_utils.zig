@@ -10,7 +10,7 @@ const builtin = @import("builtin");
 /// `FS.readFile` (e.g. to offer a download). `std.Io.Threaded` compiles there
 /// on Zig 0.17.1; `zig build wasm-check` analyses `writeBmp` for that target
 /// (labelle-gfx#372).
-const has_filesystem = switch (builtin.target.os.tag) {
+pub const has_filesystem = switch (builtin.target.os.tag) {
     .freestanding => false,
     else => true,
 };
