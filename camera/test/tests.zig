@@ -371,6 +371,24 @@ pub const ResizeTests = struct {
         try std.testing.expect(mgr.isActive(2));
         try std.testing.expectEqual(@as(i32, 100), mgr.getCamera(2).screen_viewport.?.width);
     }
+
+    test "a split slot switched off during a resize comes back with the new size (gfx#387)" {
+        ResizableBackend.reset();
+        const Mgr = camera.CameraManager(ResizableBackend);
+        var mgr = Mgr.init();
+        mgr.setupSplitScreen(.vertical_split);
+        mgr.setActive(1, false);
+
+        ResizableBackend.resize(600, 800, true);
+        mgr.onFramebufferResize();
+        try std.testing.expect(!mgr.isActive(1)); // the resize doesn't turn it on
+
+        mgr.setActive(1, true);
+        const vp = mgr.getCamera(1).screen_viewport.?;
+        try std.testing.expectEqual(@as(i32, 300), vp.x);
+        try std.testing.expectEqual(@as(i32, 300), vp.width);
+        try std.testing.expectEqual(@as(i32, 800), vp.height);
+    }
 };
 
 pub const CameraTests = struct {

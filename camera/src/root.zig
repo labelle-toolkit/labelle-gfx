@@ -661,25 +661,28 @@ pub fn CameraManagerWith(comptime BackendImpl: type, comptime y_axis: YAxis) typ
         }
 
         /// Re-fit the viewports the current layout derives from the screen
-        /// size, for the layout's slots that are still active. Leaves
-        /// `active_mask`, the other slots and their viewports alone; `.single`
-        /// derives no viewport, so it changes nothing (gfx#387).
+        /// size, for every slot the layout owns, active or not: a slot the
+        /// game switched off and later turns back on with `setActive` then
+        /// has the current size, not the one from before the resize. Leaves
+        /// `active_mask`, the slots outside the layout and their viewports
+        /// alone; `.single` derives no viewport, so it changes nothing
+        /// (gfx#387).
         fn refitLayoutViewports(self: *Self) void {
             const sw = BackendImpl.getScreenWidth();
             const sh = BackendImpl.getScreenHeight();
             switch (self.current_layout) {
                 .single => {},
                 .vertical_split => {
-                    if (self.isActive(0)) self.cameras[0].screen_viewport = ScreenViewport.leftHalf(sw, sh);
-                    if (self.isActive(1)) self.cameras[1].screen_viewport = ScreenViewport.rightHalf(sw, sh);
+                    self.cameras[0].screen_viewport = ScreenViewport.leftHalf(sw, sh);
+                    self.cameras[1].screen_viewport = ScreenViewport.rightHalf(sw, sh);
                 },
                 .horizontal_split => {
-                    if (self.isActive(0)) self.cameras[0].screen_viewport = ScreenViewport.topHalf(sw, sh);
-                    if (self.isActive(1)) self.cameras[1].screen_viewport = ScreenViewport.bottomHalf(sw, sh);
+                    self.cameras[0].screen_viewport = ScreenViewport.topHalf(sw, sh);
+                    self.cameras[1].screen_viewport = ScreenViewport.bottomHalf(sw, sh);
                 },
                 .quadrant => {
                     for (0..4) |i| {
-                        if (self.isActive(@intCast(i))) self.cameras[i].screen_viewport = ScreenViewport.quadrant(sw, sh, @intCast(i));
+                        self.cameras[i].screen_viewport = ScreenViewport.quadrant(sw, sh, @intCast(i));
                     }
                 },
             }
