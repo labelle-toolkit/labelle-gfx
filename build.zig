@@ -190,9 +190,49 @@ pub fn build(b: *std.Build) void {
     memfs_run.step.dependOn(&memfs_install.step);
     const memfs_check_step = b.step(
         "memfs-check",
-        "Link the tilemap loader with emcc and read a .tmx/.tsx from MEMFS under node (labelle-gfx#357; needs emcc + node)",
+        "Link the tilemap loader and Screenshot.writeBmp with emcc and exercise MEMFS under node (labelle-gfx#357, #384; needs emcc + node)",
     );
     memfs_check_step.dependOn(&memfs_run.step);
+
+    // The same runtime probe for `Screenshot.writeBmp` (labelle-gfx#384):
+    // `wasm-check` only proves it analyses for emscripten; this writes a BMP
+    // into MEMFS through the real `std.Io` path in an emcc-linked build,
+    // reads it back and compares it with `encodeBmp`. Nothing to preload: the
+    // probe creates its own file. Installed to zig-out/screenshot-memfs-check/.
+    const shot_memfs_lib = b.addLibrary(.{
+        .name = "screenshot-memfs-check",
+        .linkage = .static,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/screenshot_memfs_check.zig"),
+            .target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .emscripten }),
+            .optimize = .ReleaseSafe,
+            .link_libc = true,
+        }),
+    });
+    const shot_memfs_emcc = b.addSystemCommand(&.{ "emcc", "-O1" });
+    shot_memfs_emcc.addArgs(&.{
+        "-sENVIRONMENT=node",
+        // Propagate main's return code to node's exit status.
+        "-sEXIT_RUNTIME=1",
+        "-sALLOW_MEMORY_GROWTH=1",
+        "-sSTACK_SIZE=524288",
+        "-sASSERTIONS=1",
+    });
+    shot_memfs_emcc.addArtifactArg(shot_memfs_lib);
+    shot_memfs_emcc.addArg("-o");
+    const shot_memfs_js = shot_memfs_emcc.addOutputFileArg("screenshot_memfs_check.js");
+    const shot_memfs_install = b.addInstallDirectory(.{
+        .source_dir = shot_memfs_js.dirname(),
+        .install_dir = .prefix,
+        .install_subdir = "screenshot-memfs-check",
+    });
+    const shot_memfs_run = b.addSystemCommand(&.{"node"});
+    shot_memfs_run.addFileArg(shot_memfs_js);
+    shot_memfs_run.setCwd(shot_memfs_js.dirname());
+    // Kept in sync with `sentinel` in src/screenshot_memfs_check.zig.
+    shot_memfs_run.expectStdOutEqual("MEMFS_CHECK_OK screenshot BMP written to and read back from MEMFS\n");
+    shot_memfs_run.step.dependOn(&shot_memfs_install.step);
+    memfs_check_step.dependOn(&shot_memfs_run.step);
 
     const run_tests = b.addRunArtifact(tests);
     const run_root_tests = b.addRunArtifact(root_tests);

@@ -103,7 +103,7 @@ jobs:
 
       # Builds, links and runs the probe; the step itself fails unless node
       # prints exactly the sentinel and exits 0.
-      - name: Link with emcc and read a .tmx/.tsx from MEMFS under node
+      - name: Link with emcc and exercise MEMFS under node (tilemap + screenshot)
         run: |
           set -euo pipefail
           source ~/emsdk/emsdk_env.sh
@@ -122,3 +122,13 @@ jobs:
           echo "$out"
           grep -qx 'MEMFS_CHECK_OK tmx+tsx loaded from MEMFS' <<<"$out" \
             || { echo "FAIL: MEMFS sentinel missing"; exit 1; }
+
+      # The Screenshot.writeBmp MEMFS probe (labelle-gfx#384), the same way.
+      - name: Assert the screenshot MEMFS sentinel
+        run: |
+          set -euo pipefail
+          cd zig-out/screenshot-memfs-check
+          out=$(node screenshot_memfs_check.js)
+          echo "$out"
+          grep -qx 'MEMFS_CHECK_OK screenshot BMP written to and read back from MEMFS' <<<"$out" \
+            || { echo "FAIL: screenshot MEMFS sentinel missing"; exit 1; }
