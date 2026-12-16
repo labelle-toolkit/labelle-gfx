@@ -41,7 +41,8 @@ Two types in `labelle-core`, the contract every repo already depends on:
 pub const TextureId = enum(u32) { invalid = 0, _ };
 
 /// A backend's own texture identifier — what that backend's internal
-/// tables are keyed by. Obtainable ONLY by resolving a TextureId.
+/// tables are keyed by. Created only by the backend when it allocates a
+/// texture; everyone else obtains one ONLY by resolving a TextureId.
 pub const BackendTextureId = enum(u32) { none = 0, _ };
 ```
 
@@ -67,8 +68,9 @@ With that, the FP line above stops compiling: `nativeTextureHandle` takes a `Bac
 **What the guarantee is, and is not.** This is nominal typing, not unforgeability. A non-exhaustive `enum(u32)` still accepts `@enumFromInt` / `@fromBackingInt` of any integer, and `toInt()` / `@intFromEnum` still expose the raw value. The boundary is:
 - core's `TextureId` has **no** `from(u32)` constructor (Open question 1, resolved this way in labelle-core#67);
 - sanctioned raw construction happens at each type's **owning boundary** only:
-  - a `TextureId` is built only by the registry's own `@fromBackingInt`, where it allocates a key;
+  - a `TextureId` is built by the registry's own `@fromBackingInt`, where it allocates a minted key (`>= TEXTURE_KEY_BASE`), and at the **asset-catalog boundary**: `registerCatalogTexture` retags the caller-owned catalog slot handle (`< TEXTURE_KEY_BASE`) that the catalog allocated. Sprites that reference a catalog handle before its upload completes hold that same retagged value. The two halves of the key space keep the namespaces apart;
   - a `BackendTextureId` is built by a backend where it allocates its own texture-table entry (after step 5), and by the registry's legacy-backend adapter, which wraps a still-`u32` `Texture.id` during the migration (step 2's comptime branch in `nativeTextureId`);
+- **transitional `u32` entry points.** Until step 6, the engine's public handle is still a `u32`. gfx entry points that take one (`drawMesh`, `registerCatalogTexture`) and engine `game.nativeTextureId` retag it explicitly at that one entry point. Each retag is a documented compatibility conversion, and it is deleted in step 6;
 - a raw cast anywhere else, and any conversion that turns one namespace's value into the other type, is a review finding, and it is greppable;
 - converting a `BackendTextureId` to an integer and rewrapping it as a `TextureId` is the same kind of explicit, greppable cast.
 
@@ -79,10 +81,10 @@ The types catch accidental confusion (both observed bugs were accidents). They d
 Ordered so every repo compiles at each step. Each hop is a release.
 
 1. **core** — add both types. Purely additive; minor.
-2. **gfx** — re-export core's `TextureId` in place of its own; key `textures` on the enum directly rather than `u32`; add `nativeTextureId`. `nativeTextureId` accepts both a `u32` and a `BackendTextureId` `Texture.id` (comptime branch), so backends can migrate one at a time. Every upload path mints a registry key, **including `createTextureFromPixels`** (it used to key by the backend id, `TextureId.from(tex.id)`). No behaviour change for callers.
-3. **engine seam (additive)** — add `game.nativeTextureId(TextureId) ?BackendTextureId`, forwarding to gfx. Nothing is removed. Not breaking.
-4. **games** — FP's `ui_kit.zig` moves to `game.nativeTextureId`, dropping its reach into `game.renderer`. labelle-spine's `atlas_texture_id` and its `rendererObject` packing follow. This must ship **before** step 5, so a game never sees a backend whose accessor it cannot call.
-5. **backends** (7 + core's mock) — `Texture.id: BackendTextureId`; internal tables index on `@intFromEnum`. Backend accessors (`nativeTextureHandle`) take `BackendTextureId`. **Breaking** for each backend package, but every in-tree caller has already moved to the step-3 seam.
+2. **gfx** — re-export core's `TextureId` in place of its own; key `textures` on the enum directly rather than `u32`; add `nativeTextureId`. `nativeTextureId` accepts both a `u32` and a `BackendTextureId` `Texture.id` (comptime branch), so backends can migrate one at a time. Every upload path mints a registry key, **including `createTextureFromPixels`** (it used to key by the backend id, `TextureId.from(tex.id)`). Existing `u32` parameters (`drawMesh`'s `texture_id`, `registerCatalogTexture`'s handle) stay `u32` and are retagged at the entry point (see the transitional rule above), so gfx still compiles without `TextureId.from`. No behaviour change for callers.
+3. **engine seam (additive)** — add `game.nativeTextureId(handle) ?BackendTextureId`, forwarding to gfx. It accepts both today's `u32` engine handle (what `loadTextureFromMemory` returns until step 6) and a `TextureId`. Nothing is removed. Not breaking.
+4. **games** — FP's `ui_kit.zig` moves to `game.nativeTextureId`, dropping its reach into `game.renderer`. labelle-spine's `atlas_texture_id` and its `rendererObject` packing follow. The game's call site needs the typed backend accessor from step 5, and games may not cast raw values. So each game moves in the **same change** that bumps it to its backend's step-5 release. Step 3 makes the seam available beforehand, so that change is atomic and the game never sees a backend whose accessor it cannot call.
+5. **backends** (7 + core's mock) — `Texture.id: BackendTextureId`; internal tables index on `@intFromEnum`. Backend accessors (`nativeTextureHandle`) take `BackendTextureId`. **Breaking** for each backend package. Games adopt it together with step 4.
 6. **engine types** — `atlas.texture_id: TextureId`; `loadTextureFromMemory` and `createTextureFromPixels` return `TextureId` instead of `u32`. **Breaking**; needs the `labelle migrate` treatment if any game stores the value.
 
 ### Open questions
