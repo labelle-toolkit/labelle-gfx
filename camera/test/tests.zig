@@ -331,6 +331,46 @@ pub const ResizeTests = struct {
         try std.testing.expectEqual(@as(f32, 300), mgr.getCamera(1).x);
         try std.testing.expectEqual(@as(f32, 400), mgr.getCamera(1).y);
     }
+
+    test "a resize in .single keeps engine-seeded secondary cameras active, with their viewports (gfx#387)" {
+        ResizableBackend.reset();
+        const Mgr = camera.CameraManager(ResizableBackend);
+        var mgr = Mgr.init();
+        // What the engine's camera seed does for a scene minimap Camera,
+        // plus an authored main viewport.
+        mgr.setActive(1, true);
+        mgr.setTag(1, "minimap");
+        mgr.getCamera(1).screen_viewport = .{ .x = 600, .y = 0, .width = 200, .height = 150 };
+        mgr.getCamera(0).screen_viewport = .{ .x = 0, .y = 0, .width = 600, .height = 600 };
+
+        ResizableBackend.resize(1024, 768, true);
+        mgr.onFramebufferResize();
+
+        try std.testing.expect(mgr.isActive(0));
+        try std.testing.expect(mgr.isActive(1));
+        try std.testing.expect(mgr.getCamera(1).hasTag("minimap"));
+        try std.testing.expectEqual(@as(i32, 200), mgr.getCamera(1).screen_viewport.?.width);
+        try std.testing.expectEqual(@as(i32, 600), mgr.getCamera(0).screen_viewport.?.width);
+    }
+
+    test "a resize in a split keeps a seeded camera outside the split's slots (gfx#387)" {
+        ResizableBackend.reset();
+        const Mgr = camera.CameraManager(ResizableBackend);
+        var mgr = Mgr.init();
+        mgr.setupSplitScreen(.vertical_split);
+        mgr.setActive(2, true);
+        mgr.setTag(2, "minimap");
+        mgr.getCamera(2).screen_viewport = .{ .x = 10, .y = 10, .width = 100, .height = 100 };
+
+        ResizableBackend.resize(600, 800, true);
+        mgr.onFramebufferResize();
+
+        // The split halves re-fit; slot 2 stays active with its viewport.
+        try std.testing.expectEqual(@as(i32, 300), mgr.getCamera(0).screen_viewport.?.width);
+        try std.testing.expectEqual(@as(i32, 300), mgr.getCamera(1).screen_viewport.?.width);
+        try std.testing.expect(mgr.isActive(2));
+        try std.testing.expectEqual(@as(i32, 100), mgr.getCamera(2).screen_viewport.?.width);
+    }
 };
 
 pub const CameraTests = struct {
