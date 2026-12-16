@@ -22,17 +22,6 @@ jobs:
         with:
           version: '0.17.1'
 
-      # labelle-gfx is backend-agnostic and the suite runs on MockBackend, but
-      # the build graph still pulls in the raylib native libs — same deps
-      # the Coverage workflow installs.
-      - name: Install native deps (raylib)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev \
-            libxinerama-dev libxi-dev libxext-dev libxfixes-dev \
-            libxrender-dev libwayland-dev libxkbcommon-dev libasound2-dev
-
       - name: Cache Zig dependencies
         uses: actions/cache@v4
         with:

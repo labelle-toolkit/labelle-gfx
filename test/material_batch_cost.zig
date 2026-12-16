@@ -1,11 +1,11 @@
-//! Material seam — raylib-shaped degrade proof + batching-cost measurement
+//! Material seam — no-material-backend degrade proof + batching-cost measurement
 //! (labelle-gfx#305 v1 acceptance).
 //!
 //! Two concerns share this file because they share the same fixture idea (a
 //! contract-complete backend with an ORDERED submission log):
 //!
-//! 1. `NoMaterialBackend` mirrors what labelle-raylib actually declares on
-//!    origin/main: NO `drawTextureProMaterial`, NO `materialSupported` — the
+//! 1. `NoMaterialBackend` models a backend without the material seam (e.g.
+//!    labelle-wgpu): NO `drawTextureProMaterial`, NO `materialSupported` — the
 //!    comptime no-decl surface. The tests pin that a `Material` sprite rendered
 //!    through the full `RetainedEngine` path on such a backend degrades to a
 //!    plain sprite draw (visible, no crash, warn-once) and that the capability
@@ -60,7 +60,7 @@ const SubLog = struct {
 
 /// The full REQUIRED backend contract (mirroring `NoPostFxBackend` in
 /// root_test.zig) with an ordered `SubLog` on the sprite draw — and NO
-/// material decls: the labelle-raylib origin/main surface.
+/// material decls: the surface of a backend without the material seam.
 const NoMaterialBackend = struct {
     pub const Texture = struct { id: u32, width: i32 = 1, height: i32 = 1 };
     pub const Color = struct { r: u8, g: u8, b: u8, a: u8 };
@@ -168,14 +168,14 @@ const OrderedBackend = struct {
     }
 };
 
-// ── 1. Raylib-shaped graceful degrade (engine path, comptime no-decl) ──────
+// ── 1. No-material-backend graceful degrade (engine path, comptime no-decl) ─
 
-test "Material degrade: raylib-shaped backend (no material decls) draws material sprites as plain sprites through the full engine path" {
-    // labelle-raylib declares neither `drawTextureProMaterial` nor
-    // `materialSupported` (verified against origin/main d09a636) — the wrapper
-    // gates on `@hasDecl` at COMPTIME, so the engine's material branch folds to
-    // the warn-once + plain-draw fallback. A game shipping Material sprites on
-    // raylib must render them all, un-shaded, without crashing.
+test "Material degrade: backend without material decls draws material sprites as plain sprites through the full engine path" {
+    // A backend without the material seam declares neither
+    // `drawTextureProMaterial` nor `materialSupported` — the wrapper gates on
+    // `@hasDecl` at COMPTIME, so the engine's material branch folds to the
+    // warn-once + plain-draw fallback. A game shipping Material sprites on such
+    // a backend must render them all, un-shaded, without crashing.
     SubLog.reset(testing.allocator);
     defer SubLog.free();
 

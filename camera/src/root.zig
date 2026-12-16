@@ -342,7 +342,7 @@ pub fn CameraWith(comptime BackendImpl: type, comptime y_axis: YAxis) type {
             // the optional `designToPhysical` doesn't apply here —
             // we have to guard the call ourselves. Identity for
             // backends that don't pillarbox/letterbox keeps the API
-            // usable on raylib without any backend-side change.
+            // usable there without any backend-side change.
             if (@hasDecl(BackendImpl, "designToPhysical")) {
                 // Backend impls take a single `Vector2`, matching
                 // the trait convention used by `worldToScreen` /
@@ -382,9 +382,8 @@ pub fn CameraWith(comptime BackendImpl: type, comptime y_axis: YAxis) type {
         pub fn framebufferToWorld(self: *const Self, px: f32, py: f32) struct { x: f32, y: f32 } {
             // Same `@hasDecl` shape as `worldToFramebuffer`: `Camera`
             // is generic over the raw backend `Impl`, so we guard the
-            // optional hook ourselves. Identity fallback keeps raylib
-            // (and any other non-pillarboxing backend) working
-            // unchanged.
+            // optional hook ourselves. Identity fallback keeps any
+            // non-pillarboxing backend working unchanged.
             //
             // `screenToWorld`'s anon-struct return type is a different
             // nominal type from this method's anon-struct return —
