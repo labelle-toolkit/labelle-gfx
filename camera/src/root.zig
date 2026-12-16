@@ -652,11 +652,40 @@ pub fn CameraManagerWith(comptime BackendImpl: type, comptime y_axis: YAxis) typ
         /// (no tween), and the backend keeps its own clear color for the bars.
         pub fn onFramebufferResize(self: *Self) void {
             // Split-screen viewports are derived from the screen dimensions, so
-            // a resize invalidates them; recompute against the new size. This
-            // preserves the current layout (`.single` clears viewports, which
-            // is the correct no-op for a single-camera game).
-            self.recalculateViewports();
+            // a resize invalidates them; re-fit them to the new size. Not
+            // `recalculateViewports`: that re-applies the layout (active mask
+            // and every viewport), which would deactivate the secondary
+            // cameras the engine seeded or the game activated (gfx#387).
+            self.refitLayoutViewports();
             for (&self.cameras) |*cam| cam.onFramebufferResize();
+        }
+
+        /// Re-fit the viewports the current layout derives from the screen
+        /// size, for every slot the layout owns, active or not: a slot the
+        /// game switched off and later turns back on with `setActive` then
+        /// has the current size, not the one from before the resize. Leaves
+        /// `active_mask`, the slots outside the layout and their viewports
+        /// alone; `.single` derives no viewport, so it changes nothing
+        /// (gfx#387).
+        fn refitLayoutViewports(self: *Self) void {
+            const sw = BackendImpl.getScreenWidth();
+            const sh = BackendImpl.getScreenHeight();
+            switch (self.current_layout) {
+                .single => {},
+                .vertical_split => {
+                    self.cameras[0].screen_viewport = ScreenViewport.leftHalf(sw, sh);
+                    self.cameras[1].screen_viewport = ScreenViewport.rightHalf(sw, sh);
+                },
+                .horizontal_split => {
+                    self.cameras[0].screen_viewport = ScreenViewport.topHalf(sw, sh);
+                    self.cameras[1].screen_viewport = ScreenViewport.bottomHalf(sw, sh);
+                },
+                .quadrant => {
+                    for (0..4) |i| {
+                        self.cameras[i].screen_viewport = ScreenViewport.quadrant(sw, sh, @intCast(i));
+                    }
+                },
+            }
         }
 
         /// Iterate active cameras.
