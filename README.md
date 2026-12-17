@@ -140,7 +140,7 @@ Add `labelle-gfx` as a Zig dependency in your `build.zig.zon`:
 
 ```zig
 .labelle_gfx = .{
-    .url = "https://github.com/labelle-toolkit/labelle-gfx/archive/refs/tags/v3.2.1.tar.gz",
+    .url = "https://github.com/labelle-toolkit/labelle-gfx/archive/refs/tags/v4.0.0.tar.gz",
 },
 ```
 
