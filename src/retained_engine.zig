@@ -1057,7 +1057,7 @@ pub fn RetainedEngineWith(comptime BackendImpl: type, comptime LayerEnum: type) 
         /// or `createTextureFromPixels`); no-ops if unknown.
         pub fn drawScreenTexture(
             self: *Self,
-            texture_id: u32,
+            texture_id: TextureId,
             src_x: f32,
             src_y: f32,
             src_w: f32,
@@ -1071,11 +1071,7 @@ pub fn RetainedEngineWith(comptime BackendImpl: type, comptime LayerEnum: type) 
             b: u8,
             a: u8,
         ) void {
-            // Engine-facing seam: `game.drawScreenTexture` passes the bare
-            // `u32` it got back from `loadTextureFromMemory`. Typing these
-            // seams is phase 4 of #328; the retag is explicit until then.
-            const id: TextureId = @fromBackingInt(texture_id);
-            const info = self.liveTexture(id) orelse return;
+            const info = self.liveTexture(texture_id) orelse return;
             B.drawTexturePro(
                 info.backend_texture,
                 .{ .x = src_x, .y = src_y, .width = src_w, .height = src_h },
@@ -1100,7 +1096,7 @@ pub fn RetainedEngineWith(comptime BackendImpl: type, comptime LayerEnum: type) 
         /// `bakeUiFont` for the expanded font-atlas texture. `pixels.len` must
         /// be `width * height * 4`. The backend copies the pixels; the caller
         /// owns and frees `pixels` after this returns.
-        pub fn createTextureFromPixels(self: *Self, width: u32, height: u32, pixels: []const u8) !u32 {
+        pub fn createTextureFromPixels(self: *Self, width: u32, height: u32, pixels: []const u8) !TextureId {
             // Contract: `pixels` is width*height*4 RGBA8. Assert so a caller
             // buffer-size bug is caught in dev instead of an OOB read in the
             // backend upload.
@@ -1130,8 +1126,7 @@ pub fn RetainedEngineWith(comptime BackendImpl: type, comptime LayerEnum: type) 
             // `recordTexture` also owns the failure path: it destroys the
             // just-uploaded GPU texture if the registry insert fails, rather
             // than leaking it and returning a handle that resolves to nothing.
-            const id = try self.recordTexture(tex);
-            return id.toInt();
+            return self.recordTexture(tex);
         }
 
         // -- Offscreen render targets (the transport mirror + headless capture,
