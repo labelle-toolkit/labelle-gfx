@@ -39,9 +39,9 @@ test "retained layer interleaves fridge glass and citizens by depth with and wit
     const texture = try engine.createTextureFromPixels(1, 1, &rgba);
     // IDs deliberately conflict with depth; include a sprite and shape on
     // the same entity to check the deterministic kind tie-break as well.
-    engine.createSprite(EntityId.from(30), .{ .texture = @fromBackingInt(texture), .z_index = 5 }, .{ .x = 10, .y = 10 });
+    engine.createSprite(EntityId.from(30), .{ .texture = texture, .z_index = 5 }, .{ .x = 10, .y = 10 });
     engine.createShape(EntityId.from(20), .{ .shape = .{ .rectangle = .{ .width = 10, .height = 10 } }, .z_index = 4 }, .{ .x = 10, .y = 10 });
-    engine.createSprite(EntityId.from(40), .{ .texture = @fromBackingInt(texture), .z_index = 3 }, .{ .x = 10, .y = 10 });
+    engine.createSprite(EntityId.from(40), .{ .texture = texture, .z_index = 3 }, .{ .x = 10, .y = 10 });
     engine.createShape(EntityId.from(30), .{ .shape = .{ .rectangle = .{ .width = 10, .height = 10 } }, .z_index = 5 }, .{ .x = 10, .y = 10 });
     for ([_]bool{ false, true }) |culled| {
         if (culled) engine.setCullViewport(.{ .x = 0, .y = 0, .w = 100, .h = 100 });
@@ -237,7 +237,7 @@ test "RetainedEngine: invalidateTexture keeps the key but resolves it to nothing
     try testing.expect(engine.nativeTextureId(id) == null);
 
     // Draw paths no-op instead of sampling the dead handle.
-    engine.drawScreenTexture(id.toInt(), 0, 0, 1, 1, 0, 0, 1, 1, 255, 255, 255, 255);
+    engine.drawScreenTexture(id, 0, 0, 1, 1, 0, 0, 1, 1, 255, 255, 255, 255);
     try testing.expectEqual(@as(usize, 0), MockBackend.getDrawCallCount());
     const positions = [_]f32{ 0, 0, 10, 0, 10, 10 };
     const uvs = [_]f32{ 0, 0, 1, 0, 1, 1 };
@@ -282,7 +282,7 @@ test "RetainedEngine: reuploadTextureFromMemory re-arms the SAME key with a fres
     const after = engine.getTextureInfo(id).?.backend_texture.id;
     try testing.expect(after != before);
     try testing.expect(engine.nativeTextureId(id) != null);
-    engine.drawScreenTexture(id.toInt(), 0, 0, 1, 1, 0, 0, 1, 1, 255, 255, 255, 255);
+    engine.drawScreenTexture(id, 0, 0, 1, 1, 0, 0, 1, 1, 255, 255, 255, 255);
     try testing.expectEqual(@as(usize, 1), MockBackend.getDrawCallCount());
 
     // No new key was minted — the registry has exactly the one entry.
@@ -400,7 +400,7 @@ test "RetainedEngine: createTextureFromPixels registers a drawable screen textur
 
     // An unknown handle is a no-op (does NOT reach the backend), so a
     // mis-resolved UI quad silently skips rather than drawing garbage.
-    engine.drawScreenTexture(999_999, 0, 0, 1, 1, 0, 0, 1, 1, 255, 255, 255, 255);
+    engine.drawScreenTexture(@as(gfx.TextureId, @fromBackingInt(999_999)), 0, 0, 1, 1, 0, 0, 1, 1, 255, 255, 255, 255);
     try testing.expectEqual(@as(usize, 1), MockBackend.getDrawCallCount());
 }
 
@@ -456,9 +456,8 @@ test "GfxRenderer: drawMesh forwards through the wrapper to the backend (gfx#291
     var renderer = Renderer.init(testing.allocator);
     defer renderer.deinit();
 
-    // Load a texture through the wrapper; the engine's `game.drawMesh` seam
-    // hands back a `u32` id (TextureId.toInt()), which the forwarder must
-    // convert back to a TextureId before submitting.
+    // Load a texture through the wrapper; `game.drawMesh` passes the
+    // `TextureId` it got back straight through (#328 phase 4).
     const tex_id = try renderer.loadTexture("mesh.png");
 
     const positions = [_]f32{ 0, 0, 10, 0, 10, 10, 0, 10 };
@@ -467,7 +466,7 @@ test "GfxRenderer: drawMesh forwards through the wrapper to the backend (gfx#291
     const indices = [_]u16{ 0, 1, 2, 0, 2, 3 };
 
     try testing.expectEqual(@as(usize, 0), MockBackend.getMeshCallCount());
-    renderer.drawMesh(tex_id.toInt(), &positions, &uvs, &colors, &indices, .additive);
+    renderer.drawMesh(tex_id, &positions, &uvs, &colors, &indices, .additive);
 
     // The forwarder must have reached the backend with the mesh data. If
     // `GfxRenderer.drawMesh` were missing/a no-op this stays 0 — the bug.
@@ -479,6 +478,31 @@ test "GfxRenderer: drawMesh forwards through the wrapper to the backend (gfx#291
     try testing.expectEqual(@as(usize, 4), mesh_calls[0].vertex_count);
     try testing.expectEqual(@as(usize, 6), mesh_calls[0].index_count);
     try testing.expectEqual(MockBackend.BlendMode.additive, mesh_calls[0].blend);
+}
+
+// #328 phase 4: the engine-facing screen-UI seam takes and returns the
+// typed `TextureId` end to end through `GfxRenderer` — the wrapper the engine
+// holds — with no `u32` hop. Driving it here also makes Zig analyse the
+// wrapper's bodies, which no other test instantiates.
+test "GfxRenderer: createTextureFromPixels and drawScreenTexture take TextureId end to end (#328)" {
+    MockBackend.initMock(testing.allocator);
+    defer MockBackend.deinitMock();
+
+    const Renderer = GfxRenderer(MockBackend, DefaultLayers, u32);
+    var renderer = Renderer.init(testing.allocator);
+    defer renderer.deinit();
+
+    const rgba: [2 * 2 * 4]u8 = @splat(0xFF);
+    const id: gfx.TextureId = try renderer.createTextureFromPixels(2, 2, &rgba);
+    try testing.expect(renderer.getTextureInfo(id) != null);
+
+    try testing.expectEqual(@as(usize, 0), MockBackend.getDrawCallCount());
+    renderer.drawScreenTexture(id, 0, 0, 2, 2, 10, 20, 32, 32, 255, 255, 255, 255);
+    try testing.expectEqual(@as(usize, 1), MockBackend.getDrawCallCount());
+
+    // An unregistered id is still a no-op.
+    renderer.drawScreenTexture(@as(gfx.TextureId, @fromBackingInt(999_999)), 0, 0, 1, 1, 0, 0, 1, 1, 255, 255, 255, 255);
+    try testing.expectEqual(@as(usize, 1), MockBackend.getDrawCallCount());
 }
 
 test "RetainedEngine: filled polygon takes drawPolygon (not drawCircle), outline takes drawLine" {
@@ -4508,13 +4532,13 @@ test "textures: createTextureFromPixels mints a key too (engine#813 gap)" {
     var pixels: [2 * 2 * 4]u8 = @splat(0);
     const font_atlas = try engine.createTextureFromPixels(2, 2, &pixels);
 
-    try testing.expect(font_atlas >= Engine.TEXTURE_KEY_BASE);
-    try testing.expect(font_atlas != catalog_handle);
+    try testing.expect(font_atlas.toInt() >= Engine.TEXTURE_KEY_BASE);
+    try testing.expect(font_atlas.toInt() != catalog_handle);
 
     // Both still resolve to their own texture — dimensions are the tell.
     const catalog_info = engine.getTextureInfo(@as(gfx.TextureId, @fromBackingInt(catalog_handle))).?;
     try testing.expectEqual(@as(f32, 600), catalog_info.width);
-    const font_info = engine.getTextureInfo(@as(gfx.TextureId, @fromBackingInt(font_atlas))).?;
+    const font_info = engine.getTextureInfo(font_atlas).?;
     try testing.expectEqual(@as(f32, 2), font_info.width);
 }
 

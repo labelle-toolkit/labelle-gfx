@@ -352,27 +352,21 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
         /// `game.drawMesh` (labelle-engine#660) was a silent no-op through the
         /// real gfx stack even though `RetainedEngine.drawMesh` existed.
         ///
-        /// The engine's `game.drawMesh` seam passes a `u32` texture id — the
-        /// value returned by `loadTextureFromMemory().toInt()` — so convert it
-        /// back to the `TextureId` the inner engine keys its texture table on
-        /// before forwarding, exactly as the sprite/texture draw paths do. Only
+        /// `texture_id` is the `TextureId` returned by `loadTextureFromMemory`
+        /// (or any other load path), forwarded as-is (#328 phase 4). Only
         /// present (and non-no-op) when the active backend declares `drawMesh`
         /// (bgfx today); the inner engine's own `@hasDecl` gate makes this a
         /// compile-time no-op otherwise. No-ops too if `texture_id` is unknown.
         pub fn drawMesh(
             self: *Self,
-            texture_id: u32,
+            texture_id: types_mod.TextureId,
             positions: []const f32,
             uvs: []const f32,
             colors: []const u32,
             indices: []const u16,
             blend: backend_mod.BlendMode,
         ) void {
-            // Boundary cast: `game.drawMesh` hands us a bare `u32` — the value
-            // `loadTextureFromMemory` returned. Typing that seam is phase 4 of
-            // #328; until then the retag is explicit here.
-            const id: types_mod.TextureId = @fromBackingInt(texture_id);
-            self.inner.drawMesh(id, positions, uvs, colors, indices, blend);
+            self.inner.drawMesh(texture_id, positions, uvs, colors, indices, blend);
         }
 
         // -- Offscreen render targets (transport mirror + headless capture,
@@ -407,7 +401,7 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
 
         pub fn drawScreenTexture(
             self: *Self,
-            texture_id: u32,
+            texture_id: types_mod.TextureId,
             src_x: f32,
             src_y: f32,
             src_w: f32,
@@ -428,7 +422,7 @@ pub fn GfxRendererWith(comptime BackendImpl: type, comptime LayerEnum: type, com
             self.inner.drawScreenRect(x, y, w, h, r, g, b, a);
         }
 
-        pub fn createTextureFromPixels(self: *Self, width: u32, height: u32, pixels: []const u8) !u32 {
+        pub fn createTextureFromPixels(self: *Self, width: u32, height: u32, pixels: []const u8) !types_mod.TextureId {
             return self.inner.createTextureFromPixels(width, height, pixels);
         }
 
